@@ -2,327 +2,505 @@
 
 > 所属章节：第五部 B. 总线协议 > B-D.10 PCIe
 >
-> 难度：[I] Intermediate ~ [M] Master | 预计阅读时间：45 分钟
+> 难度：[B→I] | 预计阅读时间：45 分钟
 
 ## <span class="blue"> 本节导读
 
-10.1 讲了链路怎么修通——但链路通只是物理层就绪。CPU 复位后面对的是一片黑暗：不知道 PCIe 域里插了什么设备、每个设备要多少内存地址空间、设备的中断怎么递过来。把这片黑暗点亮的过程叫**枚举（Enumeration）**，承载这一切信息的标准化存储结构叫**配置空间（Configuration Space）**。
+上一页读取 NVMe 的 VS 寄存器时，有两个前提尚未解释：软件怎样找到这块 SSD，`BAR0＋0x08` 又凭什么对应一个可以访问的地址。本节沿同一条 Gen4 RC—NVMe 链路回到这两个前提，回答：**系统怎样发现这个 Function，并为它分配软件可用的资源？**
 
-这两个机制是 PCIe 软件世界的大门：驱动的 `probe()` 拿到的资源是枚举阶段分配好的，`lspci` 显示的每一行都来自配置空间，设备树里 PCIe 节点的 `ranges` 属性描述的就是配置空间与 MMIO 的地址翻译关系。看不懂配置空间，写 PCIe 驱动就是在背 API；看懂了，驱动代码里每个函数调用都能对应到硬件动作。
+主实例继续使用 10.1 的教学拓扑：Root Port 为 `0000:60:01.2`，NVMe Endpoint 为 `0000:62:00.0`。本节进一步作一组**教学构造**，不绑定真实板卡：NVMe 的 Vendor ID／Device ID 为 `0x1234／0x5678`，BAR0 申请 16 KB、64 位、non-prefetchable 内存窗口，最后分到 PCI 域地址 `0x00000000f4000000`。因此，上一页的 VS 读取地址就是 `0xf4000000＋0x08＝0xf4000008`。
 
-本篇不要求任何背景，所有术语就地解释。工具一节给出 `lspci -vvv` 完整真实输出的逐段解读——读完后你应该能把任何一个字段反查到配置空间的具体偏移。
+这些数值用于让每一步都有可核对的输入和输出，不是实机读取结果。文末另用项目保存的实机 `lspci` 记录说明多 Domain 选择和证据边界，两种材料不会混成同一台设备。
 
-本节覆盖：枚举为什么存在、BDF 寻址体系、Root Complex 深度优先扫描全过程、Type 0/1 Header 布局与关键寄存器、BAR 的机制与探测原理、Capability 链表与 MSI/MSI-X 的寄存器面、lspci/setpci/sysfs 三个工具面。
-
----
-
-## <span class="blue"> 为什么需要枚举：PCI 时代的血泪史
-
-枚举要解决的问题，放在 PCI 时代看得最清楚。上世纪九十年代的 PCI 扩展卡需要用户手动设置跳线或拨码开关来选择 I/O 地址和 IRQ 中断号——两块卡选了同一个 IRQ，系统就随机死机。装卡之前要查手册、记已占用的资源、祈祷不冲突。
-
-根治办法是让资源分配从"人肉静态配置"变成"系统启动时自动发现、自动分配"：
-
-1. **发现**：扫描所有可能的设备位置，读出"我是谁、我需要什么"；
-2. **分配**：统筹所有设备的地址需求，给每个设备分一段不冲突的地址空间，写回设备；
-3. **交接**：把分配结果交给操作系统，驱动按图索骥。
-
-PCIe 完整继承了这套"即插即用"模型，并把发现手段标准化为配置空间——**每个设备在上电时就自带一份统一格式的自述档案**，放在固定地址，等 RC 来读。系统不需要任何硬编码的设备清单，就能识别一张从未见过的卡。这是 PCIe 生态二十年不坠的根基。
+本节覆盖：Domain:BDF 与 ECAM、配置事务的正常往返、Linux v6.6 的深度优先扫描、Type 0／1 Header、BAR 大小探测与资源写回、Capability 遍历、MSI／MSI-X 的配置面，以及 `lspci`、sysfs、`setpci` 的只读交叉验证。
 
 ---
 
-## <span class="blue"> BDF 寻址：每个设备的身份证号
+## <span class="blue"> 先把配置访问送到正确的 Function
 
-> 枚举：系统启动时由 Root Complex 发起，扫描整个 PCIe 拓扑、为每个设备分配总线号与地址资源、建立"物理插了什么 ↔ 软件看到什么"映射的过程。在 x86 上由 BIOS/UEFI 与内核接力完成，在嵌入式 Linux 上主要由内核 PCI 子系统在启动早期完成。
+链路进入 L0，只说明 RC 与 Endpoint 可以交换数据包。系统还需要一种统一入口，逐个询问“你是谁、采用哪种 Header、需要哪些资源”。这个入口就是每个 Function 的配置空间。
 
-枚举的成果是给每个设备功能发一个唯一地址——BDF：
+> Function（功能）：PCIe 设备中拥有独立配置空间、独立 BDF 和独立驱动绑定关系的功能单元。一块单功能 NVMe SSD 通常只看到 Function 0；多功能设备则可以在同一 Device 下暴露多个 Function。
 
-> BDF（Bus:Device.Function）：PCIe 设备的三段式地址，共 16 位。Bus（8 位，0~255）是总线号，标识设备挂在哪条总线段上；Device（5 位，0~31）是该总线上的设备槽位号；Function（3 位，0~7）是设备内部的功能号——一块双口网卡是一个 Device、两个 Function，各自拥有独立的配置空间。
+<!-- -->
+
+> 枚举（Enumeration）：固件或操作系统发现总线树中的 Function，配置总线号、桥窗口和 BAR 等资源，并建立相应软件对象的过程。它不是设备驱动初始化，也不等于 NVMe 队列已经建立。
+
+### Domain:BDF 是软件定位地址，不是 MAC 式的永久身份
+
+BDF（Bus:Device.Function）把一次访问定位到总线、设备和功能：
 
 ```text
-[15:8]  Bus Number    (8 bit)  → 最多 256 条总线段
-[ 7:3]  Device Number (5 bit)  → 每条总线段最多 32 个设备
-[ 2:0]  Function Number (3 bit)→ 每个设备最多 8 个功能
+Bus      8 位：目标总线号
+Device   5 位：该总线上的设备号
+Function 3 位：该设备中的功能号
 ```
 
-`lspci` 输出里的 `01:00.0` 就是 BDF 的常用记法（Bus 1、Device 0、Function 0）。为什么 Bus 要 8 位、Device 只要 5 位？因为点对点链路每条"总线"上实际只有一个设备——Device 字段在 PCIe 时代几乎恒为 0，地址空间的主力是 Bus 号：每遇到一个 Switch/Bridge 就消耗一个新 Bus 号。这就是为什么枚举的核心工作是**分配 Bus 号**。
+`0000:62:00.0` 中，`62:00.0` 是 BDF，前面的 `0000` 是 PCI Domain。Domain 用来区分不同的 PCI 主桥域；多 Domain 系统里，仅凭 `e3:00.0` 可能同时选中两台设备。
+
+主实例的普通 PCIe Endpoint 位于点对点链路下游，Device 号为 0 很常见，但不是“所有 PCIe 设备恒为 0”的规则。Root Port、Root Complex 集成设备以及采用扩展功能编号的设备都可能出现其他编号。BDF 还是系统分配和路由的结果，重新枚举或更换拓扑后不能把它当作永久硬件序列号。
+
+### ECAM 把配置访问变成一次地址访问
+
+> ECAM（Enhanced Configuration Access Mechanism，增强配置访问机制）：把 Bus、Device、Function 和配置寄存器偏移编码为配置窗口内偏移的访问方式。Domain 由相应主桥及其配置访问接口确定，不是窗口内统一存在的地址位段。主控驱动提供配置窗口及访问操作，CPU 对窗口的读写由 RC 转换成相应配置事务。
+
+以 AMD PG194 给出的 ECAM 布局为例，地址位段包含 Bus、Device、Function、Extended Register Number 和 Register Number。具体窗口基地址、Domain 与主桥的对应关系及主控细节仍以目标 SoC 手册为准，不能把这个例子直接当成所有平台的固定物理地址。
+
+对主实例执行一次 Vendor ID／Device ID 读取，完整路径是：
+
+```text
+PCI Core 调用 pci_bus_read_config_dword(bus, devfn, PCI_VENDOR_ID, ...)
+→ 经该 pci_bus 的配置操作进入主控驱动
+→ 主控通过 ECAM 或平台等效机制向 RC 发起配置访问
+→ Root Port 把请求送到 62:00.0
+→ NVMe 返回携带 Vendor ID／Device ID 的 Completion
+→ RC 把状态和 0x56781234 交回 PCI Core
+```
+
+这里的 `0x56781234` 是一个 32 位配置 DWORD（Double Word，4 字节）的组合值：低 16 位是 Vendor ID `0x1234`，高 16 位是 Device ID `0x5678`。配置读与上一页的 Memory Read 都返回 Completion，但目标分别是配置空间和 BAR 内存窗口，不能混成同一笔 VS 读取。
+
+配置请求还分 Type 0 和 Type 1。它们描述**事务怎样向下游路由**，与后面的 Type 0／1 Header 布局不是同一个分类：
+
+| 当前判断 | 桥的动作 |
+|---|---|
+| 访问本桥自身或当前侧对象 | 按主控实现处理，不应一概写成“线上必有一个 Type 0 包” |
+| Type 1 请求的目标 Bus 等于 Secondary Bus | 向下游转成 Type 0，访问直接挂在这条下游总线上的 Function |
+| 目标 Bus 大于 Secondary 且不超过 Subordinate | 继续按 Type 1 向下游转发，由更深的桥判断 |
+| 目标 Bus 不在 Secondary～Subordinate 范围内 | 该桥不转发这笔请求 |
+
+所以，Root Port `60:01.2` 的 Secondary 为 `0x62` 时，访问 `62:00.0` 会在它的下游转成 Type 0；访问更下游的 Bus 则不能在第一层就全部转成 Type 0。这个转发规则可由 [AMD PG194 的 ECAM 说明](https://docs.amd.com/r/en-US/pg194-axi-bridge-pcie-gen3/Enhanced-Configuration-Access-Memory-Map){: target="_blank" rel="noopener noreferrer"}和 [TI PCI2250 手册第 3.3 节](https://www.ti.com/lit/gpn/PCI2250){: target="_blank" rel="noopener noreferrer"}交叉核对。
+
+> ⚠️ 无 Function 应答时，软件经常观察到全 1，例如 32 位读取得到 `0xFFFFFFFF`。这不是“PCIe 差分线被上拉电阻拉高”，而是 RC／Host Bridge 对 Unsupported Request、无响应或访问错误等情形采用的返回约定之一。Linux v6.6 的 `include/linux/pci.h` 也明确提醒：无响应设备通常返回全 1，但成功读取也可能遇到全 1，需要结合返回状态和其他信息判断。因此，`Vendor ID＝0xFFFF` 可以说明没有发现有效身份，不能单独证明只是接触不良，更不能直接排除时钟、复位、链路、地址窗口或主控配置问题。
 
 ---
 
-## <span class="blue"> 枚举过程：Root Complex 的深度优先扫描
+## <span class="blue"> Linux 怎样把扫描变成一棵总线树
 
-枚举由 RC 发起，算法是深度优先搜索（DFS）——沿着一条分支走到底，再回溯。全过程只需一种操作：**配置读写事务**（Configuration Read/Write TLP，专门用于访问配置空间的事务类型）。
+配置访问解决了“怎样读一个位置”，枚举还要决定“按什么顺序读、发现桥以后怎样继续”。Linux v6.6 的主控通用入口是 `pci_host_probe()`。扫描和资源处理主要位于 `drivers/pci/probe.c`，最后的设备发布位于 `drivers/pci/bus.c`。
 
-配置事务分两种类型，区分依据是目标在不在当前总线上：
-
-| 类型 | 用途 | 转发规则 |
-|:----:|------|----------|
-| Type 0 | 目标 Bus 就是当前 Bus——直接送达本总线设备 | 不跨桥 |
-| Type 1 | 目标 Bus 在下游——Bridge/Switch 负责接力 | Bridge 检查目标 Bus 是否落在自己 Secondary~Subordinate 范围内，在则转成 Type 0 继续向下 |
-
-Secondary/Subordinate Bus Number 这两个寄存器是 Bridge 的"辖区范围"：下游直接挂的总线号（Secondary）和下游最深处的总线号（Subordinate）。枚举时 RC 逐层填写它们，枚举完成后它们同时承担**路由表**的职责——后续每个配置事务靠它们找到路径。
-
-完整流程五个阶段：
+首读先记住四个阶段；后面的主实例会沿同一顺序展开：
 
 ```text
-阶段1  RC 扫描 Bus 0（RC 内部总线），发现各个 Root Port
-       └─ Root Port 本质是一个 Bridge，给它的 Secondary 分配 Bus 1
-
-阶段2  进入 Bus 1，遍历 Device 0~31：对每个位置读 Vendor ID
-       ├─ 读回 0xFFFF → 该位置无设备，跳过
-       └─ 读回有效值 → 设备存在，继续读 Header Type
-
-阶段3  发现 Bridge（Header Type = 1）
-       └─ 分配新 Bus 号写入其 Secondary，递归进入新总线扫描
-          全部扫完后回填 Subordinate（记录最深总线号）
-
-阶段4  发现 Endpoint（Header Type = 0）
-       └─ 探测每个 BAR 的大小需求（方法见 BAR 一节）
-
-阶段5  回溯完毕后统一分配资源
-       └─ 按各设备 BAR 需求在 MMIO 窗口中排布基地址，写回 BAR
-          置 Command 寄存器使能位，设备上线
+准备 pci_host_bridge，取得配置访问操作和资源窗口
+→ 扫描当前总线，为发现的 Function 建立 pci_dev
+→ 发现桥后建立或校正总线范围，递归扫描下游
+→ 处理尚未分配的资源，通过 pci_bus_add_devices() 发布设备
 ```
 
-> 💡 Vendor ID 读回 0xFFFF 是"无设备"的判定依据——总线上没有设备应答时，上拉电阻使数据线读回全 1。所以驱动调试时看到 Vendor ID = 0xFFFF，含义是"链路另一头根本没人"，先查物理层（卡没插好、供电、PERST#），别查驱动。
+这条路径上有四类对象，职责不能混在一起：
 
-一个典型嵌入式系统的枚举结果：
+- `pci_host_bridge`：主桥对象，保存配置访问操作、可用总线号和地址窗口等主控信息；
+- `pci_bus`：一条逻辑总线及其父子关系，Root Port 或 Switch 端口下面可以出现新的子总线；
+- `pci_dev`：一个已发现 Function 的内核对象，保存身份、Header 类型、资源和能力等信息；
+- `struct resource`：一个地址窗口在内核资源树中的记录，保存起止地址和属性，不是 BAR 寄存器本身的替代品。
 
-```text
--[0000:00]---00.0  Root Complex Host Bridge
-           +-01.0-[01]----00.0  NVMe SSD（Endpoint）
-           +-02.0-[02]--+-00.0  Switch 上行口
-           |            +-01.0-[03]----00.0  FPGA 加速卡
-           |            \-02.0-[04]----00.0  万兆网卡
-           \-03.0-[05]----00.0  WiFi 模组
-```
+设备对象从发现到允许驱动匹配要经历三个时点：
 
-这就是 `lspci -tv` 的输出格式：方括号是分配到的 Bus 号，缩进是父子关系。注意 Bus 号按发现顺序递增（00→01→02→03→04→05），深度优先的分配顺序一目了然。
+1. `pci_scan_device()` 分配并初始化 `pci_dev`；
+2. `pci_device_add()` 初始化 Capability 并调用 `device_add()`，但 `dev->match_driver` 仍为 false；
+3. 整棵总线树扫描和资源处理后，`pci_bus_add_devices()` 创建 PCI 相关 sysfs 文件，并调用 `device_attach()` 尝试匹配驱动。
+
+不同主控的调用入口和固件分工可以不同，但“加入通用设备模型”和“允许驱动匹配”仍是两个不同时点。
+
+??? details "源码路径回查：从 pci_host_probe() 到设备发布"
+
+    ```text
+    主控驱动准备 pci_host_bridge
+    → pci_host_probe()
+       → pci_scan_root_bus_bridge()
+          → pci_scan_child_bus()
+             → pci_scan_child_bus_extend()
+                → pci_scan_slot()
+                   → pci_scan_single_device()
+                      → pci_scan_device()
+                         → 读取 Vendor ID／Device ID
+                         → 分配 pci_dev
+                         → pci_setup_device() 读取 Header、Class、BAR 等信息
+                      → pci_device_add()
+                         → pci_init_capabilities() 初始化 Capability
+                         → device_add() 加入通用设备模型，但暂不允许驱动匹配
+                → 对发现的桥调用 pci_scan_bridge_extend()
+                   → 建立或校正 Secondary／Subordinate
+                   → 递归扫描桥的下游总线
+       → 处理尚未分配的资源
+       → pci_bus_add_devices()
+          → 创建 PCI 相关 sysfs 文件并尝试驱动匹配
+    ```
+
+### 沿主实例走一次正常扫描
+
+1. **建立根总线。** 主控驱动提供根总线 `0000:60`、配置访问操作和可用资源窗口。链路训练已经完成，但此时还没有可供 NVMe 驱动使用的 `pci_dev`。
+2. **发现 Root Port。** 扫描根总线上的 `01.2`，读到有效 ID；Header Type 低 7 位为 1，说明它采用桥布局，需要继续处理下游。
+3. **建立下游总线。** 若固件配置有效，Linux 可以保留既有总线号；若未配置或配置失效，则在可用范围内分配。本例最终结果为 Primary `0x60`、Secondary `0x62`、Subordinate `0x62`。
+4. **发现 NVMe。** 递归进入 Bus `0x62`，读取 `00.0` 的 ID，再读到 Type 0 Header 和 Class Code `0x010802`。内核分配 `pci_dev`，由 `pci_setup_device()` 读取六个 BAR 槽位，再由 `pci_device_add()` 初始化 Capability 并加入通用设备模型。此时设备对象已经建立，资源处理和驱动匹配尚未完成。
+5. **回填桥的范围。** 这条直连分支没有更深总线，Subordinate 最终等于 Secondary，即 `0x62`。以后访问 Bus `0x62` 时，这个范围参与配置请求转发判断。
+6. **处理资源并允许驱动匹配。** 系统保留有效的固件分配，或为尚未分配的 BAR 和桥窗口寻找空间，最后通过 `pci_bus_add_devices()` 创建 PCI 相关 sysfs 文件并尝试驱动匹配。NVMe 驱动的 `probe()` 属于下一页。
+
+如果有多个桥，Linux 会先沿当前桥的分支完成下游扫描，再处理下一座兄弟桥；这就是本节所说的深度优先顺序。`pci_scan_bridge_extend()` 还区分已配置桥和需要重新配置的桥，并为支持热插拔的桥考虑可用总线号，实际实现不是“每次从 Bus 0 开始，遇到设备就机械加 1”。
+
+本例的 `0x60／0x62` 也只是分配结果，不是枚举必须从这两个数字开始。
 
 ---
 
-## <span class="blue"> 配置空间：设备的标准化自述档案
+## <span class="blue"> 配置空间把身份、资源和能力放在哪里
 
-> 配置空间：每个 PCIe Function 自带的一片 4 KB 标准化寄存器区，前 64 字节（Header）格式由规范强制统一，其余是可选的 Capability 扩展区。操作系统对设备的识别、资源分配、能力查询全部通过读写这片区域完成。
+每个 PCIe Function 可拥有 4 KB 配置空间。前 256 字节保留传统 PCI 布局，其中前 64 字节是标准 Header；`0x40～0xff` 可挂传统 Capability 链表；`0x100～0xfff` 用于 Extended Capability。Linux v6.6 的 `include/uapi/linux/pci_regs.h` 对这些长度、偏移和字段宏给出了统一定义。
 
-4 KB 分三段：
+读下图时，先看顶部三个地址区间，再看底部两种 Header 的相同起点和不同职责。图中只列本页要跟随的字段，保留区和其他寄存器没有因此被删除或改写。
 
-| 区域 | 偏移范围 | 内容 |
-|------|----------|------|
-| Header | 0x00~0x3F | 64 字节，所有设备必须实现，格式规范强制 |
-| Capability 区 | 0x40~0xFF | 192 字节，PCI 时代的标准能力链表 |
-| Extended Capability 区 | 0x100~0xFFF | 3840 字节，PCIe 扩展能力（AER、VC 等） |
+![PCIe 4 KB 配置空间及 Type 0 和 Type 1 Header 的关键字段对照](svg/10.2-pcie-config-space.svg)
 
-### Header 布局（Type 0，Endpoint）
+主实例的 NVMe 使用 Type 0 Header，几个字段直接回答枚举要解决的问题：
 
-| 偏移 | 字段 | 读它要什么 |
-|:----:|------|-----------|
-| 0x00 | Vendor ID + Device ID | 设备身份，`lspci` 显示设备名的依据（查 pci.ids 数据库） |
-| 0x04 | Command | **三个关键使能位**：Bit0 I/O Space、Bit1 Memory Space、Bit2 Bus Master。BAR 分了地址但不置 Bit1，设备寄存器就是访问不到；不做 DMA 的设备可以不置 Bit2 |
-| 0x06 | Status | Bit4 表示存在 Capability 链表；Bit3 中断挂起状态 |
-| 0x08 | Revision ID + **Class Code**（3 字节） | 设备类别：[Base:Sub:Interface]。`0x010802` = 存储/NVMe，`0x020000` = 以太网，`0x030000` = VGA——通用驱动（nvme、ahci、xhci）靠它成批匹配设备 |
-| 0x0E | Header Type | Bit7 多功能设备标志；低 7 位 = 0 表示 Endpoint，= 1 表示 Bridge |
-| 0x10~0x24 | **BAR0~BAR5** | 六组基址寄存器，下一节专讲 |
-| 0x2C | Subsystem Vendor/Device ID | 板卡级身份：同一块芯片不同厂商的成品卡靠它区分（笔记本厂商定制网卡靠 Subsystem ID 加载各自的配置） |
-| 0x30 | Expansion ROM Base | 可选 ROM 的映射地址（显卡 BIOS、网卡 PXE 固件所在） |
-| 0x34 | Capabilities Pointer | Capability 链表的表头偏移 |
-| 0x3C/0x3D | Interrupt Line / Pin | 传统 INTx 中断的引脚号与路由到的 IRQ——MSI 时代基本只剩兼容意义 |
+| 偏移 | 字段 | 本例中的作用 |
+|---|---|---|
+| `0x00／0x02` | Vendor ID／Device ID | 报告设备身份；本例分别为 `0x1234／0x5678` |
+| `0x04` | Command | bit 0 允许 I/O 空间响应，bit 1 允许 Memory 空间响应，bit 2 允许 Bus Master；三者职责不同 |
+| `0x06` | Status | bit 4 表示存在传统 Capability 链表，bit 3 记录中断状态；不能把状态位当成使能位 |
+| `0x08～0x0b` | Revision ID／Class Code | Class Code 由 Base Class、Sub-Class、Programming Interface 组成；本例 `0x010802` 表示 NVMe 编程接口类别 |
+| `0x0e` | Header Type | bit 7 是多功能标志，低 7 位为 0 表示 Type 0、为 1 表示 Type 1 |
+| `0x10～0x24` | BAR0～BAR5 | 六个 32 位槽位；64 位 BAR 会占用相邻两个槽位 |
+| `0x2c～0x2f` | Subsystem Vendor／Device ID | 进一步区分具体板卡或子系统身份 |
+| `0x34` | Capabilities Pointer | 指向第一个传统 Capability 的字节偏移 |
+| `0x3c／0x3d` | Interrupt Line／Pin | 提供传统 INTx 兼容信息，不能据此判断当前实际使用 MSI 还是 MSI-X |
 
-Bridge/Switch 用的是 Type 1 Header：BAR 只有两个，省下的位置放 Primary/Secondary/Subordinate Bus Number 和下游窗口的地址范围寄存器——即上一节的"辖区范围"。
+Root Port 和 Switch 端口使用 Type 1 Header。它们仍有 ID、Command、Status 等公共字段，但只保留两个普通 BAR 槽位，并用 `0x18～0x1a` 和后续窗口寄存器描述下游。Header Type 为 1 不等于“这个设备正在发送 Type 1 Configuration TLP”；前者是布局，后者是事务类型。
+
+### PCI 软件兼容不等于旧驱动可以驱动任意新设备
+
+PCIe 保留了 PCI 的发现与配置模型：设备仍通过总线、设备、功能号寻址，配置空间中仍有 BAR 等标准结构，操作系统仍能用相似的机制发现设备并分配资源。
+
+配置空间的兼容布局也有明确边界：PCI 时代的标准配置空间为 256 字节，PCIe 保留前 256 字节的兼容布局，同时把可寻址配置空间扩展为 4 KB，以容纳 PCIe 扩展能力。
+
+这种兼容回答的是“系统软件能否沿用发现与配置模型”，不是“任意旧设备驱动能否操作任意新硬件”。设备驱动仍然依赖：
+
+- 厂商 ID／设备 ID（Vendor ID／Device ID）等身份匹配；
+- 设备自己的寄存器、队列和命令接口；
+- 驱动对该接口版本和硬件行为的支持。
+
+一块 2003 年的 PCI 网卡与一块当代 PCIe 网卡可以拥有相似的总线配置模型，却不需要拥有相同的设备接口。因此，旧驱动只有在目标硬件本来就是它所支持的设备或兼容设备时才可能继续工作，不能把总线兼容扩大成设备兼容。
+
+> 💡 `lspci` 的厂商和设备名称不是配置空间里的字符串。配置空间提供 ID，pciutils 再结合 `pci.ids` 等数据库解码名称；`Kernel driver in use`、NUMA node 和 IOMMU group 则来自操作系统。把这些字段都写成“直接读自配置空间”会掩盖证据来源。
+
+### Capability 是可选能力的可遍历组织方式
+
+传统 Capability 节点的前两个字节分别是 8 位 Capability ID 和 8 位 Next Pointer。遍历前先检查 Status bit 4，再从 `0x34` 取得首节点偏移；每个 Next Pointer 指向下一节点，0 表示结束。节点长度随能力类型变化，不能假定所有节点都一样长。
+
+本例构造的传统链为：
+
+```text
+Status.Cap＝1
+0x34 → 0x40：Power Management，ID＝0x01，Next＝0x50
+0x50 → MSI-X，ID＝0x11，Next＝0x70
+0x70 → PCI Express，ID＝0x10，Next＝0x00
+```
+
+`0x100` 起是另一套 Extended Capability 组织方式：首 DWORD 中含 16 位 ID、4 位版本号和指向下一个节点的偏移字段。AER 的 Extended Capability ID 为 `0x0001`，详细错误判读归 B-D.10.4。
+
+PCI Express Capability 中的 LnkCap／LnkSta 分别描述本端能力和当前链路状态。二者不一致只提供继续检查的理由，不能由单一字段直接判定训练失败；高速链路的完整证据组仍归 10.4。
+
+### MSI 与 MSI-X：能力存在不等于已经启用
+
+MSI 和 MSI-X 都在 Capability 中声明设备支持的中断方式及当前配置。首读先分清 `Enable`、向量数量和表位置：这些字段回答“设备支持什么、当前怎样配置”，向量是否分配成功、驱动选择了哪种模式以及每个队列怎样使用中断，则由 B-D.10.3 的驱动路径回答。两者都是正常选择，实际采用哪种模式取决于设备能力和驱动需求。
+
+??? details "字段回查：MSI／MSI-X 的向量数量与表结构"
+
+    MSI Capability 内含 Message Address、Message Data 和控制字段。一个 Function 最多可声明 32 个 MSI 向量，申请数量为 2 的幂；`Enable` 和各数量字段要分开读。
+
+    MSI-X Capability 的 Table Size 字段采用“实际向量数减 1”的编码，因此最多表示 2048 个向量。Capability 内的 Table BIR／Offset 和 PBA BIR／Offset 指向某个 BAR 窗口中的 MSI-X Table 与 Pending Bit Array。BIR（BAR Indicator）指出使用哪个 BAR，Offset 给出表在该窗口内的偏移；每个 16 字节表项含独立地址、数据和 Vector Control。表不在配置空间的 Capability 节点内部。
 
 ---
 
-## <span class="blue"> BAR 深度解析：设备怎么领地址空间
+## <span class="blue"> BAR0 怎样从 16 KB 需求变成可访问窗口
 
-> BAR（Base Address Register，基址寄存器）：设备用来声明"我需要多大地址空间"、枚举阶段被写入"你的空间从哪里开始"的寄存器。枚举之后，CPU 访问这段地址就会被 RC 路由到该设备——设备的寄存器、队列、缓冲都通过 BAR 暴露给软件。
+BAR 同时承担两项任务：探测前，设备通过只读属性位和地址掩码声明需求；分配后，系统把窗口起点写回同一组槽位。CPU 之后访问这段 PCI 域地址，RC 和沿途桥才能把 Memory 请求路由到该 Function。
 
-### 三类 BAR 与属性位
+### 先读属性，再解释地址
 
-BAR 是 32 位寄存器，低 4 位是只读属性位，高位才是可编程基地址：
+Memory BAR 的低 4 位不是地址：
 
-```text
-Bit 0    空间类型：0 = Memory（MMIO），1 = I/O 端口（PCI 遗留，PCIe 基本不用）
-Bit 1    保留
-Bit 2    Memory 类型时：0 = 32 位地址，1 = 64 位地址（此时吃掉相邻的下一个 BAR 作高 32 位）
-Bit 3    Prefetchable：1 = 该区域可读预取/写合并（显存帧缓冲类）；0 = 寄存器类，必须严格按序访问
+- bit 0 为 0 表示 Memory，为 1 表示 I/O；
+- Memory BAR 的 bits `[2:1]` 共同表示地址类型，`00` 为 32 位，`10` 为 64 位，旧式 below-1-MB 类型不在本节展开；
+- bit 3 是 Prefetchable 属性；
+- 64 位 Memory BAR 的下一个槽位提供地址高 32 位，不再是一份独立 BAR。
+
+![Memory BAR 属性位、64 位组合方式和本例 16 KB 数值推演](svg/10.2-pcie-bar-layout.svg)
+
+**Prefetchable 是对访问语义的声明，不只是性能提示。**它要求读取没有副作用，并允许适用的写合并。读清除状态寄存器、读取后弹出 FIFO（First In First Out，先进先出队列）数据等窗口不能仅因“想提速”就标成可预取。这个解释与 [AMD PG213 的 BAR 说明](https://docs.amd.com/r/en-US/pg213-pcie4-ultrascale-plus/PF-BARs-Tab){: target="_blank" rel="noopener noreferrer"}一致；Linux 的 `IORESOURCE_PREFETCH` 注释也概括为“No side effects”。
+
+### 写全 1 的目的是找出最低有效地址位
+
+Linux v6.6 在 `drivers/pci/probe.c` 的 `__pci_read_base()` 中执行 BAR 探测。下面是从该函数摘出的核心顺序，版本和文件路径与正文一致：
+
+```c
+/* drivers/pci/probe.c，Linux v6.6，BAR 探测节选 */
+pci_read_config_dword(dev, pos, &l);   /* 保存当前 BAR 值 */
+pci_write_config_dword(dev, pos, l | mask);
+pci_read_config_dword(dev, pos, &sz);  /* 读取设备实现的地址掩码 */
+pci_write_config_dword(dev, pos, l);   /* 恢复原值 */
 ```
 
-Prefetchable 位不是性能提示，是**正确性声明**：预取意味着 CPU 可以主动多读、乱序读。设备寄存器读一次就清一次的状态位如果被预取，数据就丢了——所以寄存器区 BAR 必须标 non-prefetchable。`lspci` 里 `Memory at ... (64-bit, non-prefetchable)` 的每个词都对应这些位。
+完整函数还会在适当情况下暂时关闭 I/O／Memory 解码，处理 64 位高 DWORD、异常全 1 和无效 BAR，并恢复 Command。这里的写全 1 是枚举器执行的受控探测，不建议读者在已工作的设备上用 `setpci` 复现。
 
-### 大小探测：写全 1 读回
-
-枚举时系统不知道设备要多少空间，用了一个巧妙的自描述机制：
+本例 BAR0 为 16 KB、64 位、non-prefetchable。探测时两个 DWORD 的教学读回值为：
 
 ```text
-1. 保存 BAR 原值
-2. 向 BAR 写入 0xFFFFFFFF
-3. 读回——设备内部只实现了它需要的地址线，高位有效、低位恒为 0
-4. 有效位取反 +1，即为申请的地址空间大小
-5. 恢复 BAR 原值
+高 DWORD（BAR1）       0xffffffff
+低 DWORD（BAR0）       0xffffc004
+清除低 DWORD 属性位     0xffffc000
+合并后的地址掩码        0xffffffffffffc000
 ```
 
-实例演算：向 BAR0 写全 1 后读回 `0xFFF00004`——
+`0x04` 表示 bits `[2:1]＝10b`、bit 3 为 0。对合并掩码按固定位宽取反再加 1：
 
 ```text
-低 4 位 0b0100 → Bit0=0（Memory 空间）、Bit2=1（64 位地址）、Bit3=0（non-prefetchable）
-高 28 位掩码 0xFFF00000 → 取反得 0x000FFFFF，+1 = 0x00100000 = 1 MB
-结论：这是一个 64 位、1 MB、non-prefetchable 的 BAR；高 32 位基地址放在 BAR1 里
+~0xffffffffffffc000＋1＝0x0000000000004000＝16384 字节
 ```
 
-实际读回值的低 4 位取决于设备实现，逐位对照上面的属性位定义拆即可。6 个 BAR 的常见分工是 BAR0 放主寄存器区、BAR2/BAR4 放队列或大缓冲；未使用的 BAR 硬件读回全 0。
+最低有效地址位是 bit 14，因此窗口大小为 `2^14`。这条推演也解释了为什么 BAR 基地址必须按窗口大小对齐：低 14 位在分配后仍必须为 0。
 
-> 🔴 BAR 里写的地址是 **PCI 域地址**，不必然等于 CPU 物理地址。简单系统里 RC 做 1:1 映射，两者数值相同；复杂 SoC 里 RC 内有地址翻译单元（ATU），BAR 地址要经 ATU 换算才是 CPU 视角的物理地址。写驱动时不需要手工换算——用 `pci_resource_start()` 拿到的就是翻译后的地址；直接对 BAR 原始值做 `ioremap()` 是移植性 bug。设备树 PCIe 节点的 `ranges` 属性描述的就是这层翻译（第 11 章设备树机制在此合流）。
+### 分配后写回基地址，并建立内核资源记录
+
+教学分配选择 PCI 域地址 `0x00000000f4000000`。写回结果是：
+
+```text
+BAR1＝0x00000000                 地址 bits 63:32
+BAR0＝0xf4000004                 基地址 bits 31:4＋原属性 0x4
+完整窗口＝[0xf4000000, 0xf4003fff]
+VS 地址＝窗口起点＋0x08＝0xf4000008
+```
+
+`drivers/pci/setup-res.c` 的 `pci_std_update_resource()` 先通过 `pcibios_resource_to_bus()` 把内核资源地址转换成设备的 PCI 域地址，再写回 BAR 并读回检查。`drivers/pci/probe.c` 中的反向转换则使用 `pcibios_bus_to_resource()` 建立 CPU 侧资源记录。
+
+因此，**BAR 原始值、CPU 物理资源地址和映射后的内核虚拟地址是三个不同对象**。在设备树主控场景中，`ranges` 等属性可以参与描述 PCI 域到父总线地址的转换；驱动应读取 `pci_dev.resource[]` 或使用 `pci_resource_start()` 取得资源侧地址，再用 `pci_iomap()` 等接口建立访问映射。直接把 BAR 原始值当成任何平台都适用的 CPU 地址，会绕过这层转换。
+
+### BAR 还必须落在上游桥的 Memory 窗口内
+
+Type 1 Header 的 Primary／Secondary／Subordinate 解决配置事务的下游范围。设备真正使用 BAR 后，桥还要凭 Memory Base／Limit 和可预取 Memory Base／Limit 等窗口判断：某个 Memory 请求是否位于自己的下游。
+
+因此，分配 NVMe BAR0 时不能只保证“这个数没有和另一块卡重复”，还要保证它落在上游桥已覆盖的窗口内。Linux 的 `drivers/pci/setup-bus.c` 负责汇总和分配桥窗口，`drivers/pci/setup-res.c` 再把具体资源转换成 PCI 域地址并写回 BAR。桥窗口和 BAR 是同一笔资源分配的两个层次，不是两份互不相干的地址表。
+
+若资源窗口不足、对齐不满足或桥窗口无法覆盖请求，Linux 会把资源标为未分配并记录错误；`pci_enable_resources()` 遇到未分配或未认领的 BAR 会返回 `-EINVAL`，而不是把失败隐藏成一次正常的 MMIO 读取。此时应检查主控窗口、桥窗口和资源冲突日志，不能反复改写 BAR 直到“看起来有地址”。
 
 ---
 
-## <span class="blue"> Capability 链表与 MSI/MSI-X
+## <span class="blue"> 重新插入后，旧对象和旧地址不能继续沿用
 
-64 字节的 Header 装不下 PCIe 不断扩展的新能力，于是有了链表式扩展：每个 Capability 是挂在链上的一个节点。
+热插拔把“枚举一次”变成对象生命周期问题。支持热插拔的平台检测到设备移除后，热插拔服务和 PCI Core 要停止并移除旧设备对象；新设备插入后，还要重新完成供电、时钟、复位、链路训练和扫描。物理在位信号与 Slot Capabilities／Slot Status 只能证明各自的状态，不能代替重新枚举结果。
 
-> Capability 链表：配置空间 0x40 起的能力扩展区。每个节点格式为 `[ID: 8 bit][Next 指针: 8 bit][数据区...]`，从 Header 0x34 的 Capabilities Pointer 出发顺链遍历，Next 为 0x00 即结束。0x100 之后是格式类似的 Extended Capability 链表（16 位 ID），PCIe 新能力都放在那边。
+重新扫描时，系统重新读取身份、建立 `pci_dev`、探测 BAR 并分配或恢复资源。即使 BDF 和 BAR 数值碰巧与上次相同，也应把它们视为本次枚举的新结果；驱动还需重新经历移除和 `probe()`，旧映射、DMA 和中断状态不能自动沿用。平台不支持完整热插拔时，意外拔卡更不能承诺仅靠重新训练就能恢复。
 
-遍历算法四步：确认 Status.Bit4 → 读 0x34 得首节点偏移 → 逐节点读 ID 与 Next → Next=0 收工。常用节点：
-
-| Capability | ID | 作用 |
-|-----------|:--:|------|
-| Power Management | 0x01 | D0~D3 电源状态管理 |
-| MSI | 0x05 | 消息中断（传统版） |
-| **PCIe Capability** | 0x10 | 本系列反复打交道的一个：链路速率/宽度能力（LnkCap）、当前状态（LnkSta）、设备能力（MaxPayload）都在它里面 |
-| MSI-X | 0x11 | 多向量消息中断 |
-| AER | 扩展区 0x01 | 高级错误报告，10.4 专讲 |
-
-### MSI/MSI-X 的寄存器面
-
-10.1 讲过 MSI 的本质是设备向特定内存地址发一笔 Memory Write TLP。这个"特定地址+数据"从哪来？就配置在这两个 Capability 里：
-
-**MSI（0x05）**：节点内含 Message Address（32/64 位）与 Message Data 寄存器。枚举/驱动加载时，内核把一个"落在中断控制器上的特殊地址"写进 Message Address，把中断向量号写进 Message Data。设备要发中断，就往这个地址写这个数据——RC 收到后转交中断控制器，对应中断触发。最多 32 个向量，且必须**连续分配**（Count 字段记录 2 的幂）。
-
-**MSI-X（0x11）**：MSI 的现代化版本，两个关键改进——向量数上限 2048、每个向量独立配置地址与数据（不必连续）。结构上它不再把表放在 Capability 节点里，而是用 **Table BIR/Offset 字段指向某个 BAR 空间内的一张表**：每行 16 字节（地址 + 数据 + 掩码位），配一个 PBA（Pending Bit Array）记录挂起状态。网卡给每个收发队列配一个 MSI-X 向量、绑到不同 CPU，靠的就是这张表。
-
-驱动侧的 API（`pci_alloc_irq_vectors()` 等）在 10.3 讲；这里记住结论：**MSI 至多 32 且连续，MSI-X 至多 2048 且独立，新设备一律 MSI-X**。
+本节只负责重新枚举和资源对象边界。驱动的 `remove()`、异常恢复归 B-D.10.3；受控插拔、意外移除和 `pciehp` 日志的实操归 B-D.10.4。上述内容不构成热插拔、目标机命令或仪器测量结果。
 
 ---
 
-## <span class="blue"> 工具面：lspci / sysfs / setpci
+## <span class="blue"> 用只读工具核对同一份枚举结果
 
-### lspci -vvv 逐段解读
+枚举和重新枚举的机制已经走完，接下来回答一个更实际的问题：在目标机上，怎样确认眼前这台设备就是刚才分析的对象？以下主实例输出均按相应工具格式构造，用于演示字段对应关系，**不是项目实测回显**。
 
-下面是一份真实 NVMe SSD 的完整输出，逐段对照前文概念：
+三种工具提供不同的观察面，先分清来源，再读具体数值：
 
-```text
-01:00.0 Non-Volatile memory controller: Samsung NVMe SSD Controller (prog-if 02 [NVM Express])
+| 工具 | 直接提供的信息 | 证据边界 |
+|---|---|---|
+| `lspci` | 配置字段解码、ID 数据库名称和操作系统状态 | 不能单独证明 DMA 完成或线上 TLP 细节 |
+| sysfs `resource` | 内核资源树中的起止地址和资源标志 | 不是 4 KB 配置空间的原始转储 |
+| `setpci` | 指定配置偏移的原始寄存器值 | 不能单独证明业务操作或链路长期稳定 |
+
+### `lspci`：把配置字段和操作系统信息一起解码
+
+```bash
+lspci -D -s 0000:62:00.0 -nnvv
 ```
 
-首行 = BDF + Class Code 解码 + pci.ids 查出的厂商设备名。`prog-if 02` 就是 Class Code 的 Interface 字节。
-
 ```text
-        Control: I/O- Mem+ BusMaster+ ...
-        Status: Cap+ 66MHz- ... INTx-
-        Latency: 0, Cache Line Size: 64 bytes
-        Interrupt: pin A routed to IRQ 16
-```
-
-Command/Status 寄存器的当前值直译：`Mem+` 是 Bit1 Memory Space 已使能（BAR 地址已生效），`BusMaster+` 是 Bit2 已使能（设备可以做 DMA）。`Cap+` 表示 Capability 链表存在。`Interrupt: pin A` 是 Interrupt Pin 寄存器值——INTx 时代的遗留信息，该设备实际用 MSI。
-
-```text
+0000:62:00.0 Non-Volatile memory controller [0108]: Example NVMe Controller [1234:5678] (prog-if 02 [NVM Express])
+        Control: I/O- Mem+ BusMaster+ SpecCycle- MemWINV- VGASnoop- ParErr- Stepping- SERR- FastB2B- DisINTx-
         Region 0: Memory at f4000000 (64-bit, non-prefetchable) [size=16K]
-        Region 4: Memory at f4004000 (64-bit, non-prefetchable) [size=256]
-```
-
-BAR 解码结果。Region 0 即 BAR0：64 位（BAR0+BAR1 组合）、non-prefetchable（寄存器区）、16 KB。注意没有 Region 1——BAR1 被 BAR0 吃掉当高 32 位了。
-
-```text
-        Capabilities: [80] Power Management version 3
-                Status: D0 NoSoftRst+ ...
-        Capabilities: [90] MSI: Enable- Count=1/32 Maskable- 64bit+
-        Capabilities: [b0] Express Endpoint, MSI 00
-                DevCap: MaxPayload 256 bytes ...
-                LnkCap: Port #0, Speed 8GT/s, Width x4 ...
-                LnkSta: Speed 8GT/s, Width x4
-        Capabilities: [100 v1] Advanced Error Reporting
-        Capabilities: [150 v1] Virtual Channel
-        ...
+        Capabilities: [40] Power Management version 3
+        Capabilities: [50] MSI-X: Enable+ Count=4 Masked-
+                Vector table: BAR=0 offset=00002000
+                PBA: BAR=0 offset=00003000
+        Capabilities: [70] Express (v2) Endpoint, MSI 00
+                LnkCap: Port #0, Speed 16GT/s, Width x4
+                LnkSta: Speed 16GT/s, Width x4
         Kernel driver in use: nvme
 ```
 
-方括号里是偏移，正好演示链表结构：0x80（PM）→ 0x90（MSI）→ 0xB0（PCIe）→ 0x100 起进入扩展区（AER、VC……）。`LnkCap` 与 `LnkSta` 的判读方法在 10.1 已建立——Speed/Width 一致即健康。最后一行是当前绑定的内核驱动。
+首行同时含三类信息：`0000:62:00.0` 是当前软件地址，`[0108]` 与 `prog-if 02` 来自 Class Code，名称则还需 pciutils 的 ID 数据库。这里的 `Example NVMe Controller` 只是教学占位名，不表示 `pci.ids` 中存在这条记录。
 
-### /sys/bus/pci/devices
+`Region 0` 与本节 BAR0 完全一致：地址 `0xf4000000`、16 KB、64 位、non-prefetchable。没有独立的 Region 1，因为 BAR1 已作为高 DWORD 使用。`[40]→[50]→[70]` 与前文传统 Capability 链一致；MSI-X 表和 PBA 的偏移落在 BAR0 窗口内，但“表位于 BAR0”不表示这些表项被装进配置空间。
 
-每个设备一个目录，常用文件：
+`Mem+` 和 `BusMaster+` 分别表示 Memory Space Enable 与 Bus Master Enable 已置位；`Kernel driver in use` 和 MSI-X `Enable+` 则反映驱动接管后的状态。这些字段描述当前配置与绑定结果，不能倒写成枚举器刚发现设备时就已完成这些配置。
+
+pciutils v3.10.0 的 `lspci.c` 和 `ls-caps.c` 分别实现了上述输出生成、Capability 解码和 `-D`／`-s` 处理。
+
+??? details "实机对照：多 Domain 机器上先修正选择器"
+
+    项目保存的 2026-11-27 实机记录来自另一台多 Domain 主机，设备类型也不是主实例的 NVMe。记录先保留了缺少 `-s` 的用法错误：
+
+    ```bash
+    lspci -vvv 0000:a0:00.0
+    ```
+
+    ```text
+    Usage: lspci [<switches>]
+    ...
+    Selection of devices:
+    -s [[[[<domain>]:]<bus>]:][<slot>][.[<func>]]   Show only devices in selected slots
+    ...
+    ```
+
+    `0000:a0:00.0` 是设备选择条件，不是直接追加的位置参数。随后，记录中的无 Domain 选择同时命中了两个域：
+
+    ```bash
+    lspci -vvv -s e3:00.0
+    ```
+
+    ```text
+    0000:e3:00.0 SATA controller: ... (prog-if 01 [AHCI 1.0])
+            ...
+    0001:e3:00.0 SATA controller: ... (prog-if 01 [AHCI 1.0])
+            ...
+    ```
+
+    这两行是实际记录的节选，省略号表示删去其余字段。它们只证明该命令在该机器上选中了两个 Function，不提供主实例的任何 NVMe 数值。
+
+    在这台机器上应把选择写完整：
+
+    ```bash
+    lspci -D -s 0000:e3:00.0 -vvv
+    ```
+
+    `-D` 要求始终显示 Domain，完整 `-s` 则把选择限定到一个 Domain。原始记录没有保存这条修正命令的完整回显，因此本节不伪造输出；可验证的结论是选择器语法和原记录中的两台同名 BDF 设备。
+
+### sysfs `resource`：读取内核资源树的当前结果
+
+在主实例假设的简单 1:1 地址转换下，读取：
 
 ```bash
-cat /sys/bus/pci/devices/0000:01:00.0/resource
+cat /sys/bus/pci/devices/0000:62:00.0/resource
 ```
 
+教学输出只列前两行：
+
 ```text
-0x00000000f4000000 0x00000000f4003fff 0x0000000000140404
+0x00000000f4000000 0x00000000f4003fff 0x0000000000140204
 0x0000000000000000 0x0000000000000000 0x0000000000000000
 ...
 ```
 
-每行一个 BAR：`起始地址 结束地址 flags`。flags 位域对应 `include/linux/ioport.h` 的 `IORESOURCE_*`（0x200=MEM、0x800=PREFETCH、0x1000=MEM_64 等）——起始地址是全 0 的行表示该 BAR 未使用或被 64 位组合吃掉。
+每行依次是起始地址、结束地址和内核资源标志。第一行与 BAR0 分配结果一致；第二行全 0，对应被 64 位 BAR0 占用的下一个槽位。首读先确认这两个字段关系，需要排查资源属性时再展开 flags。
 
-同目录下还有：`config`（配置空间原始 4 KB，可 hexdump）、`irq`（当前 IRQ 号）、`driver`（符号链接指向绑定驱动）、`vendor`/`device`/`class`（三个 ID 的原始值）。
+??? details "标志回查：本例 flags 0x140204 的位含义"
 
-### setpci：寄存器级读写
+    本例 flags `0x140204` 可拆为 `IORESOURCE_MEM_64 (0x100000)`、`IORESOURCE_SIZEALIGN (0x40000)`、`IORESOURCE_MEM (0x200)` 和 BAR 类型位 `0x4`。其中，`IORESOURCE_SIZEALIGN` 表示按对齐尺寸解释 `resource_size(res)`；这个值由 `start` 和 `end` 计算，`struct resource` 并没有独立的 `size` 成员。其余三项分别表示 64 位内存资源、Memory 类型以及 BAR 的 64 位类型位。其他软件路径还可能加入未设置、忙、只读等状态位，所以应解码当前值，不要背一个通用常量。
 
-`setpci` 直接读写配置空间，单位后缀 `.b/.w/.l` = 字节/字/双字：
+    这些标志值来自 Linux v6.6 的 `include/linux/ioport.h`；`drivers/pci/pci-sysfs.c` 的 `resource_show()` 逐行输出 `start end flags`。
+
+同目录下的 `vendor`、`device`、`class` 提供身份字段，`config` 提供二进制配置空间访问，`driver` 符号链接表示当前绑定关系。写 `config`、`remove` 或 `rescan` 会改变系统状态，不属于本节的只读验证。
+
+### `setpci`：按偏移核对原始寄存器
+
+`setpci` 的 `.b/.w/.l` 分别表示 1、2、4 字节。下面仍是主实例的教学预期值，不是实机结果。首读用两次读取核对身份和 BAR0；Command 与 Capability 首指针留在后面按需回查。
+
+读取 Vendor ID／Device ID 组合 DWORD：
 
 ```bash
-setpci -s 01:00.0 0x00.w        # Vendor ID → 144d
-setpci -s 01:00.0 0x04.w        # Command → 0006（Mem+ BusMaster+）
-setpci -s 01:00.0 0x10.l        # BAR0 → f4000004（低 4 位属性：64-bit Memory）
-setpci -s 01:00.0 0x34.b        # Cap Pointer → 80
-setpci -s 01:00.0 0x04.w=0x0006 # 写：使能 Memory Space + Bus Master
+setpci -s 0000:62:00.0 00.l
 ```
 
-> ⚠️ setpci 写操作绕过内核 PCI 子系统的状态管理。改 Command 使能位尚可恢复；**改 BAR 基地址会让内核维护的 resource 树与硬件失步，后果不可预期**——演示和学习在虚拟机上做，生产机器只读不写。
+```text
+56781234
+```
 
----
+低 16 位 `0x1234` 是 Vendor ID，高 16 位 `0x5678` 是 Device ID，与 `lspci` 首行的 `[1234:5678]` 一致。
 
-## <span class="blue"> 方案对比（Trade-off）
+再读取 BAR0 低 DWORD：
 
-| 维度 | 评价 |
-|------|------|
-| 自描述枚举 vs 设备树静态描述 | PCIe 设备可热插拔、拓扑任意，必须运行时枚举；ARM 板级设备不可枚举才需要设备树——两套模型在 RC 节点处交汇 |
-| 集中资源分配 vs 设备自报固定地址 | 无冲突、可利用碎片；代价是启动时间增加、固件/内核分工复杂 |
-| MSI vs MSI-X | MSI 简单但向量少且连续；MSI-X 表占 BAR 空间但每向量独立——多队列设备没有第二种选择 |
-| Prefetchable vs non-prefetchable | 预取提升大块数据吞吐；寄存器区标错成 prefetchable 是隐蔽的正确性 bug |
-| 32 位 vs 64 位 BAR | 64 位摆脱 4 GB 以下地址拥挤；代价是吃掉相邻 BAR 槽位 |
+```bash
+setpci -s 0000:62:00.0 10.l
+```
+
+```text
+f4000004
+```
+
+清除低 4 位后得到 `0xf4000000`，属性 `0x4` 表示 64 位 Memory、non-prefetchable，与 `lspci` 的 `Region 0` 一致。到这里，工具解码、原始配置字段和 BAR 分配推演已经形成闭环。
+
+??? details "继续回查 Command 与传统 Capability 首指针"
+
+    读取 Command：
+
+    ```bash
+    setpci -s 0000:62:00.0 04.w
+    ```
+
+    ```text
+    0006
+    ```
+
+    `0x0006＝bit 2＋bit 1`，与前文的 `BusMaster+ Mem+` 一致，I/O Space 未使能。
+
+    读取传统 Capability 首指针：
+
+    ```bash
+    setpci -s 0000:62:00.0 34.b
+    ```
+
+    ```text
+    40
+    ```
+
+    它指向 `lspci` 显示的第一个 `[40]` 节点。
+
+> 🔴 本节只使用 `setpci` 读操作。不要向正在使用的 BAR、Command、Capability 或桥窗口写值，也不要手动执行“写全 1 测大小”：这些动作可能让硬件状态与内核资源树失步。需要故障注入时，应在可恢复实验环境中设计独立实验，并同时准备状态备份、停止条件和恢复验收。
 
 ---
 
 ## <span class="blue"> 本节总结
 
-枚举的本质是把资源分配从"人肉静态配置"升级为"启动时自动发现、自动分配、自动交接"。支撑这件事的是 PCIe 最成功的一个设计决策：每个设备上电自带一份标准格式的自述档案（配置空间），放在固定位置等 RC 来读。所以系统不需要任何硬编码清单就能识别一张从未见过的卡——读 Vendor ID 知道是谁，写全 1 读回知道要多少地址，统筹分配后写回 BAR，置上 Command 使能位，设备上线。这套流程二十年来没有变过，x86 的 BIOS 和 ARM 的内核 PCI 子系统做的是同一件事。
+枚举把一条已经训练的链路变成软件可以管理的总线树：Domain:BDF 选中 Function，ECAM 或平台等效机制发起配置访问，桥按总线范围转发，Linux 递归建立 `pci_bus`、`pci_dev` 和资源记录。配置事务类型与 Header 类型必须分开理解，全 1 返回也只能作为访问异常或无响应的证据之一。
 
-本篇有三个一旦建立就一劳永逸的模型。一是 BDF 地址的空间分配逻辑：点对点时代 Device 恒为 0，Bus 号才是消耗品，所以枚举的核心工作是深度优先地分配 Bus 号，Secondary/Subordinate 既是枚举产物又是日后的路由表。二是 BAR 的双重身份：低 4 位是属性声明（空间类型/32 还是 64 位/能否预取），高位是地址窗口，写全 1 读回的自描述机制让"申请"和"分配"共用同一个寄存器。三是 PCI 域地址 ≠ CPU 物理地址——中间隔着 RC 的地址翻译，写驱动永远用 `pci_resource_start()`，对 BAR 原始值直接 ioremap 是移植性 bug。
+BAR 的关键不是背“写全 1”口诀，而是沿同一寄存器看清两次角色变化：探测时读回地址掩码，分配后写入对齐的窗口起点。主实例由 16 KB 掩码得到 `0xf4000000～0xf4003fff`，上一页的 VS 读取因此落在 `0xf4000008`。BAR 原始值、CPU 资源地址和映射后的虚拟地址仍需分别处理。
 
-工具链的落点：lspci 显示的每一行都能反查到配置空间的具体偏移，sysfs 的 `resource` 文件是内核视角的分配结果，setpci 是寄存器级的最后手段（只读不写是生产纪律）。Vendor ID 读回 0xFFFF 的含义是"链路另一头没人"——先查物理层，别查驱动。
+工具验证要分清来源：`lspci` 同时混合配置字段、ID 数据库和操作系统信息，sysfs `resource` 展示内核资源树，`setpci` 读取指定偏移。三者可以互相印证，却都不能单独证明 DMA、NVMe 读写或链路长期稳定。
 
 ### 速查表
 
-| 项 | 要点 |
-|----|------|
-| BDF | Bus 8 位/Device 5 位/Function 3 位；PCIe 时代 Device 恒 0，Bus 号按 DFS 顺序分配 |
-| 枚举五阶段 | 扫 Bus 0 → 读 Vendor ID（0xFFFF=无设备）→ 遇桥递归 → 探 BAR → 统一分配写回 |
-| Command 三位 | Bit1 Memory Space 不置=BAR 访问不到；Bit2 Bus Master 不置=不能 DMA |
-| BAR 属性位 | Bit0 空间类型、Bit2 64 位标志（吃掉相邻 BAR）、Bit3 Prefetchable（寄存器区必须为 0） |
-| 大小探测 | 写全 1 读回，掩码取反 +1 |
-| MSI vs MSI-X | 32 向量连续 vs 2048 向量独立（表在 BAR 空间里）；新设备一律 MSI-X |
-| 地址纪律 | BAR 里是 PCI 域地址，驱动用 `pci_resource_start()`，禁止直接 ioremap BAR 原值 |
-| 工具 | lspci 反查偏移、sysfs `resource` 看分配结果、setpci 只读不写 |
+| 对象 | 本页应记住的含义 |
+|---|---|
+| Domain:BDF | Domain 区分主桥域，BDF 定位 Bus／Device／Function；不是永久设备序列号 |
+| ECAM | 把目标 Function 和寄存器偏移编码到配置访问窗口 |
+| Type 0／1 事务 | 配置请求的路由类型；目标等于 Secondary 才在该桥下游转成 Type 0 |
+| Type 0／1 Header | 普通 Function 与桥的配置布局，不等于事务类型 |
+| Linux 扫描 | 准备主桥→扫描并建立设备对象→递归处理桥→分配资源→允许驱动匹配 |
+| BAR 属性 | Memory 的 bits `[2:1]` 表示 32／64 位，bit 3 表示 Prefetchable |
+| 64 位 BAR | 相邻两个 DWORD 共同表示一个窗口，高槽位不是独立 BAR |
+| 大小探测 | 保存原值→写全 1→读掩码→恢复原值；枚举器负责受控执行 |
+| Capability | 传统链从 `0x34` 出发；Extended Capability 从 `0x100` 起组织 |
+| 验证边界 | `lspci`、sysfs、`setpci` 的证据来源不同，均不等于硬件功能实测 |
 
 ### 本节自查
 
-1. 为什么 PCIe 枚举的核心工作是分配 Bus 号而不是 Device 号？
-2. 向 BAR0 写 0xFFFFFFFF 读回 0xFFF00004，这个 BAR 的类型、大小、预取属性各是什么？
-3. 设备寄存器区被错标成 prefetchable 会发生什么？为什么这是正确性问题而不是性能问题？
-4. `lspci` 显示 `LnkSta: Speed 5GT/s, Width x1` 而 `LnkCap` 是 `8GT/s x4`，说明什么？
-5. 嵌入式 SoC 上 PCIe 设备的 BAR 地址和 CPU 物理地址之间隔着什么？设备树里哪个属性描述它？
+??? details "Q1. 为什么在多 Domain 主机上，`lspci -s e3:00.0` 可能不是唯一设备选择？"
+    `e3:00.0` 只给出 Bus、Device、Function，没有限定 Domain。若 `0000:e3:00.0` 和 `0001:e3:00.0` 同时存在，选择器可以同时命中两者。应使用完整 Domain:BDF，并可用 `-D` 让输出始终显示 Domain。
 
-## <span class="blue"> 下一步
+??? details "Q2. Root Port 收到目标 Bus 为 Subordinate 范围内、但不等于 Secondary 的 Type 1 请求时，应该怎样处理？"
+    继续按 Type 1 向下游转发，由更深的桥继续判断。只有目标 Bus 等于该桥的 Secondary 时，才在它的下游转成 Type 0。目标不在 Secondary～Subordinate 内则不应由该桥转发。
 
-下一篇 **B-D.10.3 PCIe Linux 驱动与 DMA**：枚举和配置空间是"系统怎么看设备"，下一篇换到驱动视角——`pci_driver` 的 probe 里做什么、`pci_enable_device()` 背后对应 Command 寄存器的哪几位、DMA 的 coherent/streaming 两种映射怎么选。本篇分配的 BAR 和中断向量，在那里变成驱动代码手里真正可用的资源。
+??? details "Q3. 为什么 Header Type＝1 不能解释成“这个端口正在发送 Type 1 配置包”？"
+    Header Type 是配置空间 `0x0e` 中的布局标识，值为 1 表示该 Function 使用桥布局。Type 0／1 Configuration TLP 则是一次配置访问的事务类型，由当前访问路径和目标总线决定，两者属于不同维度。
 
-> 💡 本篇与三条已有知识的合流点：设备树 PCIe 节点的 `ranges` 属性描述的就是 PCI 域到 CPU 域的地址翻译，机制原理在第 11 章设备模型；MSI 的"特殊地址+数据"最终落在第 10 章讲的中断控制器上；枚举的 DFS 与"无设备读回全 1"的思路，和 B-B.3 I2C 的地址扫描（i2cdetect）是同一类"总线自发现"手法，只是一个靠枚举一个靠扫描。内核实现参考 `drivers/pci/probe.c`。
+??? details "Q4. 某 64 位 Memory BAR 探测时低 DWORD 读回 `0xffffc004`，怎样得到类型和大小？"
+    属性 `0x4` 表示 bits `[2:1]＝10b`，即 64 位，bit 3 为 0，所以 non-prefetchable。清除属性并与其他 DWORD 合并后，本例地址掩码为 `0xffffffffffffc000`；取反加 1 得 `0x4000`，即 16 KB。还需读取高 DWORD，不能只凭低 DWORD 完成所有 64 位情形。
+
+??? details "Q5. 为什么把 BAR 原始值直接当成 CPU 可访问地址会破坏可移植性？"
+    BAR 保存的是 PCI 域基地址。主控和固件可能把它转换为不同的 CPU 资源地址，驱动还需要建立适当的内核映射。应使用 PCI 资源记录和 `pci_resource_start()`、`pci_iomap()` 等接口，而不是绕过地址转换和资源状态。
+
+??? details "Q6. `lspci` 同时显示 `BusMaster+`、`MSI-X: Enable+` 和 `Kernel driver in use`，能否据此证明一次 DMA 已成功？"
+    不能。这些字段分别说明 Bus Master 使能、MSI-X 当前配置和驱动绑定状态。一次 DMA 是否成功还需要该操作的映射、完成状态、数据结果及相应日志，不能把配置状态当作事务完成证据。
+
+??? details "Q7. PCIe 保留 PCI 软件模型，是否意味着旧 PCI 网卡驱动可以直接驱动当代 PCIe 网卡？"
+    不意味着。兼容的是设备发现、配置空间和 BAR 等总线模型。具体驱动仍须匹配设备 ID，并支持目标网卡自己的寄存器、队列和命令接口；只有硬件本身相同或明确兼容时才可能沿用。
+
+继续阅读 B-D.10.3：驱动怎样在 `probe()` 中取得并启用这些 BAR、DMA 和中断资源，以及失败时怎样清理。

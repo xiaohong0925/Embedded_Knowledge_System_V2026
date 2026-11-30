@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>一次 NVMe VS 读取：从 MMIO 到 Completion</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--panel:#f6f8fa;--text:#1f2328;--muted:#57606a;--line:#bcc4ce;--blue:#2563eb;--blue-bg:#e8f0ff;--green:#147d48;--green-bg:#e8f5e9;--amber:#8a5a00;--amber-bg:#fff1d6}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1117;--panel:#161b22;--text:#d0d7de;--muted:#9aa7b4;--line:#424b57;--blue:#7aa7ff;--blue-bg:#17233b;--green:#62c993;--green-bg:#173324;--amber:#e6b85c;--amber-bg:#3c2f16}}
+*{box-sizing:border-box}body{margin:0;padding:18px;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif}h1{font-size:21px;margin:0 0 5px}p{margin:6px 0}.muted{color:var(--muted);font-size:13px}.controls{display:flex;flex-wrap:wrap;gap:7px;margin:14px 0 10px}button{border:1px solid var(--line);background:var(--panel);color:var(--text);padding:6px 12px;border-radius:5px;cursor:pointer}button:hover:not(:disabled){border-color:var(--blue);color:var(--blue)}button:disabled{opacity:.45;cursor:default}.status{display:flex;align-items:center;gap:10px;margin:8px 0 14px}.track{height:6px;background:var(--panel);border-radius:5px;overflow:hidden;flex:1}.fill{height:100%;width:14.28%;background:var(--blue);transition:width .2s}.actors{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.actor{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:13px;min-height:158px;transition:border-color .2s,background .2s}.actor.active{border:2px solid var(--blue);background:var(--blue-bg);padding:12px}.actor h2{font-size:16px;margin:0 0 10px}.actor p{font-size:14px}.packet{margin-top:14px;border:1px solid var(--line);border-radius:8px;padding:14px;background:var(--panel)}.packet-label{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.05em}.packet-value{font:15px/1.6 ui-monospace,Consolas,monospace;word-break:break-word;margin-top:7px;color:var(--green)}.explanation{margin-top:12px;padding:12px 14px;border-left:4px solid var(--blue);background:var(--blue-bg)}.layer{color:var(--amber);font-weight:650}.code{font-family:ui-monospace,Consolas,monospace}.note{margin-top:12px;color:var(--muted);font-size:12px}noscript{display:block;margin-top:16px;padding:12px;background:var(--panel)}@media(max-width:760px){.actors{grid-template-columns:1fr}.actor{min-height:0}}
+</style>
+</head>
+<body>
+<h1>一次 NVMe VS 读取：从 MMIO 到 Completion</h1>
+<p class="muted">同一教学实例：BAR0＝0xF4000000，VS 位于 BAR0＋0x08，返回 0x00010400。可逐步播放，不是协议分析仪抓包。</p>
+<div class="controls">
+<button id="prev" type="button">上一步</button>
+<button id="play" type="button">播放</button>
+<button id="next" type="button">下一步</button>
+<button id="reset" type="button">重置</button>
+</div>
+<div class="status"><span id="counter">1 / 7</span><div class="track"><div class="fill" id="fill"></div></div><span id="layer" class="layer">软件／MMIO</span></div>
+<div class="actors">
+<section class="actor" id="actor-software"><h2>CPU／驱动</h2><p id="software">执行 readl()，读取已经映射的 BAR0＋0x08。</p></section>
+<section class="actor" id="actor-rc"><h2>Root Complex</h2><p id="rc">等待软件访问进入 RC。</p></section>
+<section class="actor" id="actor-ep"><h2>NVMe Endpoint</h2><p id="ep">等待 Memory Read Request。</p></section>
+</div>
+<div class="packet"><div class="packet-label">当前对象／包内容</div><div class="packet-value" id="packet">readl(dev-&gt;bar + NVME_REG_VS)</div></div>
+<div class="explanation" id="explanation">软件看到的是一次 32 位 MMIO 读。NVME_REG_VS＝0x0008，它是 BAR0 内部偏移，不是配置空间的 0x08。</div>
+<p class="note">ACK／NAK 只确认逐段 Link 接收；Completion 才完成 Non-Posted 事务。图中 ACK 字段为 AckNak_SEQ_NUM＝5，与上一页修订后的 SEQ=5 示例一致。</p>
+<noscript><ol><li>readl(dev-&gt;bar + NVME_REG_VS) 发起 32 位 MMIO 读。</li><li>RC 计算目标地址 0xF4000000＋0x08＝0xF4000008。</li><li>事务层生成 Length=1 DW、含 Requester ID／Tag 和地址的 Memory Read Request。</li><li>数据链路层添加 Sequence／LCRC，物理层编码发送；正确接收后 ACK 字段为 5。</li><li>Endpoint 命中 BAR0＋0x08，取得 VS＝0x00010400。</li><li>Endpoint 返回带相同 Requester ID／Tag、Successful Completion 和 4 字节数据的 Completion。</li><li>RC 匹配挂起请求，CPU 得到 0x00010400。</li></ol></noscript>
+<script>
+const steps=[
+{layer:"软件／MMIO",active:"software",software:"执行 readl()，读取已经映射的 BAR0＋0x08。",rc:"等待软件访问进入 RC。",ep:"等待 Memory Read Request。",packet:"readl(dev->bar + NVME_REG_VS)",explanation:"软件看到的是一次 32 位 MMIO 读。NVME_REG_VS＝0x0008，它是 BAR0 内部偏移，不是配置空间的 0x08。"},
+{layer:"地址定位",active:"rc",software:"load 访问进入 RC。",rc:"把 BAR0 基址与设备内部偏移合成为目标地址。",ep:"等待地址路由到本 Function。",packet:"0xF4000000 + 0x08 = 0xF4000008",explanation:"BAR 原始值描述 PCI 域窗口。驱动实际使用的是内核映射，不能把任意平台的 BAR 原始值直接当成 CPU 虚拟地址。"},
+{layer:"事务层",active:"rc",software:"等待读取结果。",rc:"生成 Non-Posted Memory Read Request，并登记挂起状态与 Tag。",ep:"准备接收 Request。",packet:"[Fmt/Type][Length=1 DW][Requester ID][Tag][Address=0xF4000008]",explanation:"Request 不含 VS 数据。Requester ID 用于回程路由，Tag 用于找到请求者本地挂起的这笔读取。"},
+{layer:"数据链路层＋物理层",active:"rc",software:"等待读取结果。",rc:"发送侧添加 Sequence／LCRC，物理层编码并经 Gen4 x4 Link 发送。",ep:"接收侧解码并校验；正确接收 SEQ=5 后，内部 NEXT_RCV_SEQ 变为 6。",packet:"[SEQ=5][Memory Read Request][LCRC]  →  128b/130b  →  ACK AckNak_SEQ_NUM=5",explanation:"ACK 线上字段是 NEXT_RCV_SEQ-1，因此填 5，不是 6。ACK 只说明这段 Link 正确接收，不表示 VS 读取已经成功。"},
+{layer:"Endpoint／NVMe",active:"ep",software:"等待读取结果。",rc:"等待 Endpoint 返回 Completion。",ep:"事务层识别 Memory Read，地址命中 BAR0＋0x08，读取 VS。",packet:"BAR0 + 0x08  →  VS = 0x00010400",explanation:"VS 是 NVMe 规范定义的控制器寄存器。这里不是访问 PCIe Type 0 Header，也不是执行一次 NVMe 闪存数据读取。"},
+{layer:"Completion",active:"ep",software:"等待读取结果。",rc:"接收 Completion，并按 Requester ID／Tag 匹配原请求。",ep:"返回 Successful Completion，携带相同 Requester ID／Tag 和 4 字节 VS。",packet:"[Requester ID][Tag][Successful][Length=1 DW][Data=0x00010400]",explanation:"Completion 与 Request 是同一笔 Non-Posted 事务中的两次方向相反传输。收齐后清理挂起状态并按实现规则回收 Tag。"},
+{layer:"软件结果",active:"software",software:"32 位 MMIO 读完成，得到 0x00010400。",rc:"把匹配后的数据交回 CPU。",ep:"本次 VS 读取已经结束。",packet:"0x00010400  →  NVMe 1.4",explanation:"软件只能据此识别控制器报告的 NVMe 版本，不能推断链路速率、SSD 健康状态或实际读写性能。"}
+];
+let index=0,timer=null;
+const $=id=>document.getElementById(id);
+function render(){
+ const s=steps[index];
+ $("counter").textContent=`${index+1} / ${steps.length}`;$("layer").textContent=s.layer;$("fill").style.width=`${(index+1)/steps.length*100}%`;
+ ["software","rc","ep"].forEach(k=>{$(k).textContent=s[k];$("actor-"+k).classList.toggle("active",s.active===k||(s.layer.includes("数据链路层")&&k!=="software"));});
+ $("packet").textContent=s.packet;$("explanation").textContent=s.explanation;
+ $("prev").disabled=index===0;$("next").disabled=index===steps.length-1;
+}
+function stop(){if(timer){clearInterval(timer);timer=null;$("play").textContent="播放";}}
+$("prev").onclick=()=>{stop();if(index>0){index--;render();}};
+$("next").onclick=()=>{stop();if(index<steps.length-1){index++;render();}};
+$("reset").onclick=()=>{stop();index=0;render();};
+$("play").onclick=()=>{if(timer){stop();return;}if(index===steps.length-1){index=0;render();}$("play").textContent="暂停";timer=setInterval(()=>{if(index<steps.length-1){index++;render();}else{stop();}},1800);};
+document.addEventListener("keydown",e=>{if(e.key==="ArrowLeft")$("prev").click();if(e.key==="ArrowRight")$("next").click();if(e.key===" "){e.preventDefault();$("play").click();}});
+render();
+</script>
+</body>
+</html>

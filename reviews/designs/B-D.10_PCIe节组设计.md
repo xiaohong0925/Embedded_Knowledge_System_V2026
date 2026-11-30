@@ -1,7 +1,7 @@
 # B-D.10 PCIe 节组级修订设计归档
 
-> 归档日期：2026-11-25
-> 状态：节组级修订设计已由用户明确确认；10.1 两页 T3 改造、最小导航调整、连续阅读复核和严格构建已完成，等待用户人工教学验收。
+> 归档日期：2026-11-25；最近修订：2026-11-30
+> 状态：节组级修订设计已由用户明确确认；事务页因实际阅读疲劳，经用户再次确认后进行二次拆分。最新三页结构、实施范围和验收状态见第 17 节。
 > 用途：保存用户决策、六篇结构、跨篇边界、证据缺口、当前停点和下一步，供上下文压缩或新会话接续。
 > 规则地位：本文件只是 B-D.10 的任务设计与进度归档，不是新的写作规则、SOP 或验收结论。写作与验收规则只以根目录 `agent.md`、`plan.md` 为真源；冲突时以用户最新明确确认和这两份规则为准。
 
@@ -9,15 +9,16 @@
 
 ### 0.1 当前停点
 
-- 用户已确认采用**方案 B：Gen4 RC—NVMe 主实例，B-D.10.1 拆为两个正文页**。
-- B-D.10 仍保留六个逻辑小节，10.2～10.6 编号不变；10.1 拆页后是七个正文阅读页。
-- 10.1 已形成两个正式正文页：
+- 10.1 采用 Gen4 RC—NVMe 主实例；最新方案是在原有两页基础上，把真实 NVMe 复合读取和 Completion 异常取证从事务页分出。
+- B-D.10 仍保留六个逻辑小节，10.2～10.6 编号不变；10.1 当前为三个正文阅读页，全组共八个正文阅读页。
+- 10.1 的当前阅读顺序：
   1. `B-D.10.1_PCIe基础与物理层.md`：**拓扑与物理链路**，沿同一 Gen4 RC—NVMe 从上电走到 L0；
-  2. `B-D.10.1_PCIe基础与物理层_transaction.md`：**事务与软件模型**，读取 NVMe BAR0＋`0x08` 的 VS，完成 Memory Read 和 Completion 返回。
-- `mkdocs.yml`、D 板块 README 和目录 v4 已同步两页结构；`agent.md` §9.7 已记录新基线并指向本归档。
-- 两页已进行独立连续阅读和依赖、主线、盲删、跟随复核。两幅内联 SVG、两处 Mermaid 和前后页链接均已进入生成 HTML；严格构建退出码为 0。
-- 桌面浏览器交互为 `not_verified（待统一桌面验收）`；教学代码编译、目标运行和仪器测量为 `not_applicable`。没有真实板卡或实机 `lspci` 输出，正文已明确标注教学构造。
-- 下一步是用户人工连续阅读 10.1 两页；10.2～10.6 不在未逐节诊断、未获确认时批量重写。
+  2. `B-D.10.1_PCIe基础与物理层_transaction.md`：**事务与软件模型**，先连续完成 VS 的 Memory Read／Completion，再展开字段、重传和流控；
+  3. `B-D.10.1_PCIe基础与物理层_nvme.md`：**真实 NVMe 读取与异常定位**，跟随一笔新的 4 KB 读取，再进行 Completion 异常取证。
+- PCI 软件模型与旧驱动兼容边界移至 B-D.10.2；事务页不再混入该独立主题。
+- `mkdocs.yml`、D 板块 README、目录 v4 和 `agent.md` §9.7 已同步三页结构。本归档第 17 节保存本次诊断、实施与验收记录。
+- 桌面浏览器交互仍为 `not_verified（待统一桌面验收）`；教学构造、实机记录和目标验证继续分别标记，不互相冒充。
+- 下一步是完成本次 T3 验收，再由用户人工连续阅读事务页与新增 NVMe 页；不得依据旧“两页”记录恢复已放弃的结构。
 
 ### 0.2 接续时最小阅读顺序
 
@@ -358,3 +359,90 @@ B-D.10 面向没有 PCIe 硬件背景的嵌入式 Linux 软件工程师，形成
 - 两个 iframe 的实际播放、点击、重置和桌面渲染为 `not_verified（待统一桌面验收）`。
 - 验收记录 `reviews/sections/B-D.10.1.json` 已绑定最终正文哈希；`current` 仅表示哈希一致，不表示人工教学通过。
 - 下一步由用户人工阅读两页；确认后按第 14 节单独诊断 B-D.10.2，不自动批量修改后续篇目。
+
+
+## 16. 权威图解检索与两页回归（2026-11-30）
+
+### 16.1 范围与方法
+
+本轮只回归 10.1 的“拓扑与物理链路”和“事务与软件模型”两页，不修改 10.2～10.6。按 `agent.md` §12 第 8 条先列视觉理解障碍，再检索标准组织、原厂白皮书／产品指南和教学资料；PDF 不只提取文字，还读取图页。现有图只有在仍贴合主实例、减少理解成本且内容可核验时才保留，不为增加数量重复堆图。
+
+### 16.2 图解候选、证据边界与落点
+
+| 核心概念与障碍 | 文档、版本与定位 | 适用范围 | 许可／访问状态 | 必要性与采用方式 | 正文落点 |
+|---|---|---|---|---|---|
+| RC／Switch／Endpoint 拓扑与 LTSSM 实际路径 | AMD《Versal ACAP CPM Mode for PCI Express》PG346 v1.0，2020-07-24，Appendix B，印刷页 52～53，LTSSM State Trace／State Diagram；`https://docs.amd.com/api/khub/documents/ybPsdJqtmzzn9jf~C5wpQg/content` | AMD CPM／Gen4 调试视图，不是通用完整 LTSSM 规范图 | 官方公开阅读；未复制原图 | △可选。原图适合展示真实调试轨迹，当前页需要正常路径教学，保留现有交互图，不叠加厂商界面截图 | 第一页 LTSSM；未新增外部图 |
+| REFCLK／PERST# 上电关系 | PCIe CEM Rev. 2.0，Figure 2-10 Power Up；检索到第三方镜像，非当前 CEM 版本 | 旧版 CEM 卡形态，不能替代当前目标形态规范 | 非官方镜像且未见开放复制许可；不作为直接图片来源 | △可选。现有交互图已按当前正文展示本例正常路径，保留；旧图只作检索线索 | 第一页上电时序；未新增外部图 |
+| Lane／Link 全双工空间连接 | 本轮检索 PCI-SIG、AMD 和 Intel 公开资料，未找到比现有图更贴合“两对差分线＋x4 聚合”的可直接使用图 | Gen1～Gen5 共有物理关系 | 无外部图复制 | ★必要，已由现有 `10.1-pcie-lane-duplex.svg` 落地；权威文字资料用于核对，现有图保留 | 第一页 Lane 与 Link |
+| TLP 事务层／数据链路层封装 | AMD《Understanding Performance of PCI Express Systems》WP350 v1.2，2014-10-28，Figure 1／2，印刷页 3；`https://docs.amd.com/api/khub/documents/4uw~7uS2eK5x7lKbNdxWlw/content` | Gen2／Gen3 示例；层次职责可用于本页共同模型，不能直接照搬 Gen4 物理层成帧细节 | 官方公开阅读；未复制原图 | △可选。现有内联 SVG 已服务当前层次关系，保留，不再增加同内容图片 | 第二页数据链路层入口 |
+| 32 位 Memory Request 的 DW 级字段位置 | 同上，Figure 3“Memory Request Header Format”，印刷页 4；已读取原图页；当前文件位置为 `docs/B. 总线协议/D. 专用网络总线/images/AMD_WP350_page4.png` | 32／64 位 Memory Request 共同字段；本图只采用 32 位、3DW 部分 | 官方公开阅读，未见开放复制许可；不复制原图，按已核验字段改绘并注明来源 | ★必要。原正文只有 Header 总框，新增 `10.1-pcie-memory-read-tlp-headers.svg` | 第二页“RC 在事务层生成 Request TLP” |
+| Completion 字段、数据载荷与匹配 | AMD PG213 v1.3，2025-05-29，“Requester Completion Descriptor Format”；`https://docs.amd.com/r/en-US/pg213-pcie4-ultrascale-plus/Requester-Completion-Descriptor-Format` | AMD PCIe4 IP 文档；用于核对 Completion 字段、单完成包 Byte Count 和匹配语义，不把厂商描述符当成线上 TLP 格式 | 官方公开阅读；未复制界面图 | ★必要，与 WP350 共同支撑上述改绘图；正文区分 Requester ID／Tag 与 Lower Address 职责 | 同上一图及图前图后解释 |
+| ACK／Replay 多包关系 | AMD WP350 v1.2，Figure 4，印刷页 4 | Gen2／Gen3 性能说明中的正常 ACK 示例 | 官方公开阅读；未复制原图 | △可选。当前 `SEQ=5` 图专门解释 NAK→重发→ACK，较贴合本页障碍；不增加正常多包 ACK 图 | 第二页 Replay；未新增外部图 |
+| TLP 字节顺序与 AXI 映射 | AMD PG054，“Designing with the 128-Bit Transaction Layer Interface”，Figure 1／2；`https://docs.amd.com/r/en-US/pg054-7series-pcie/Designing-with-the-128-Bit-Transaction-Layer-Interface` | AMD 7 Series 128 位接口，不是本页 VS 读取主线 | 官方公开阅读；未复制原图 | △可选。字节顺序会增加当前主线之外的新问题，本轮不加入 | 无；仅保留后续字段实现参考 |
+
+### 16.3 本轮实际正文变化
+
+- 第一页正文未改：现有实物、拓扑、Lane、上电、LTSSM、带宽和 PRSNT 图继续承担各自理解任务；权威检索结果用于核对与取舍，没有新增重复图。
+- 第二页新增 Request／Completion DW 级字段对照图，补充 DW、3DW、32 位数据宽度与 32 位地址格式的区别，以及 Fmt／Type、BE、Completer ID、Lower Address 的最小依赖解释。
+- 新图由 `tools/generate_pcie_tlp_headers.py` 生成；图内明确 Request 无数据、Completion 携带 `0x00010400`，并标出相同 Requester ID／Tag 的匹配关系。
+- WP350 原始 PDF 保存为 `reviews/evidence/B-D.10/AMD_WP350_Understanding_Performance_of_PCI_Express_Systems_v1.2.pdf`，SHA-256：`f4221dcbc2b4c04a579e2576646893aa467a665d006e289de30fdb1afad94f61`。`AMD_WP350_page4.png` 是原 PDF 第 4 页的阅读证据，当前位于 `docs/B. 总线协议/D. 专用网络总线/images/AMD_WP350_page4.png`，未被正文引用。
+- 新图的本地预览为 `reviews/evidence/B-D.10/10.1-pcie-memory-read-tlp-headers-preview.png`，仅用于视觉检查，不作为站点资产引用。
+
+### 16.4 最终验证
+
+- 最终两页已连续通读，依赖、主线、盲删和跟随复核结果已写入 `reviews/sections/B-D.10.1.json`。
+- 对最终修订执行 `"/c/Users/75672/AppData/Local/Python/pythoncore-3.14-64/python.exe" -m mkdocs build --strict`，退出码为 0，`Documentation built in 31.38 seconds`；没有 MkDocs 构建 WARNING。
+- 两个目标 HTML 均已生成；第二页引用新 SVG，发布文件与源文件 SHA-256 一致，新增字段解释也存在于生成 HTML。
+- `python tools/check_review.py reviews/sections/B-D.10.1.json` 返回 `record_state=current`、`errors=[]`、`stale_reasons=[]`。这只表示验收结构与当前哈希一致，不代表人工教学质量通过。
+- 浏览器实际播放、点击、Mermaid 渲染和窄屏检查仍为 `not_verified（待统一桌面验收）`；未执行目标板或协议分析仪实测。
+
+
+## 17. 事务页二次拆分与首读路径重排（2026-11-30）
+
+### 17.1 诊断与确认
+
+用户实际阅读“事务与软件模型”时明确反馈特别疲惫。连续阅读后确认，原页在同一次 VS 读取尚未完成时插入 DW 字段、链路封装、NAK／Replay 和流控；正常路径闭合后又连续切换到 Posted／Non-Posted、4 KB NVMe 复合读取、Completion 异常命令和 PCI 软件兼容，属于阅读任务与密度策略混杂，而非单纯字数过多。
+
+用户随后确认采用“T3 拆为两页＋页内重排”的方案：正常 Memory Read 与真实 NVMe 复合读取分开，PCI 软件模型与旧驱动兼容边界移至 10.2。
+
+### 17.2 当前正文结构
+
+1. `B-D.10.1_PCIe基础与物理层_transaction.md`：
+   - 入口只保留地址空间模型和一个 `readl()` 软件起点；
+   - 沿交互图、静态时序和七个步骤连续完成 VS 正常读取；
+   - 正常路径闭合后再展开 Request／Completion 字段和逐跳封装；
+   - NAK／Replay／流控进入“深入：链路校验、重传与流控”；
+   - `setpci`／`pcimem` 进入正常路径之后的只读验证回查；
+   - Posted／Non-Posted 用于收束完成模型，下一页指针指向真实 NVMe 读取。
+2. `B-D.10.1_PCIe基础与物理层_nvme.md`：
+   - 明确 4 KB NVMe 读取是同一设备上的新操作，不是前面的 VS 读取；
+   - 先走命令准备、队列复制、门铃、DMA、完成队列、中断和解除映射；
+   - 再进入 UR、CA、Completion Timeout 和命令取证；
+   - 下一页指向 B-D.10.2。
+3. `B-D.10.2_PCIe枚举与配置空间.md`：接收 PCI 软件模型兼容正文及对应 Q&A，不再由事务页承担该独立主题。
+
+### 17.3 保留与同步资产
+
+- 保留地址空间 SVG、MMIO 交互 iframe、完整往返 Mermaid、Request／Completion 字段 SVG、TLP／DLLP 内联 SVG 和 Replay Mermaid。
+- 保留真实 Linux v6.6 源码位置、命令输出、教学构造／实机证据边界和危险写操作提醒。
+- 两页分别配置总结、速查表和 Q&A，不复制整份收尾。
+- 已同步 `mkdocs.yml`、D 板块 README、目录 v4 和 `agent.md` §9.7；10.2～10.6 编号不变。
+
+### 17.4 本次验收记录
+
+- 两页最终稿已重新读取；拆分后“上面的 `pcimem`”“后文错误分支”“两个已经出现的软件动作”等失效指针已修正，正常路径不再被重传细节截断。
+- `git diff --check` 无内容错误，仅有项目既有 LF／CRLF 提示。
+- 严格构建命令：`"/c/Users/75672/AppData/Local/Python/pythoncore-3.14-64/python.exe" -m mkdocs build --strict`；实际退出码为 0，`Documentation built in 36.60 seconds`。
+- 生成 HTML 已确认：事务页 `rel=next` 指向新增 NVMe 页；新增页 `rel=prev` 指向事务页、`rel=next` 指向 10.2；10.2 的 `rel=prev` 指向新增页。
+- 事务页的字段 SVG、内联 SVG、两个新增回查／深入折叠区均进入生成 HTML；新增页的正常 NVMe 路径、异常段和两题 Q&A 均存在；10.2 含迁移后的兼容正文及 Q7。
+- 桌面浏览器实际展开、Mermaid 渲染和 MMIO 交互仍未执行：`not_verified（待统一桌面验收）`。未执行目标 NVMe I/O、异常注入或仪器测量；正文继续标为教学构造。
+- 本次记录只表示结构、链接和生成结果得到检查，不表示用户已经人工判定教学通过。下一步由用户连续阅读事务页与新增 NVMe 页，重点判断正常 VS 路径是否能一口气读完，以及新页的复合操作是否更容易跟随。
+
+
+### 17.5 代码弹窗与外链阅读位置（2026-11-30）
+
+- 将事务页和 NVMe 页的 4 个 GitHub 内核代码链接改为项目既有源码弹窗，行号分别为 `1726-1727`、`893-899`、`471-486`、`977-981`。
+- 本地发布源码为 `code/B-D.10.1/kernel-v6.6/drivers/nvme/host/pci.c`，与 `help-docs/kernel-src-v6.6/drivers_nvme_host_pci.c` 逐字节一致；上述行号已对照缓存原文件。
+- 10.1 三页及 10.2 当前命中的 8 个外部资料／图片许可链接均增加 `target="_blank" rel="noopener noreferrer"`，不再替换当前阅读标签页；未做全站批量修改。
+- 严格构建退出码为 0，`Documentation built in 58.07 seconds`。生成 HTML 已确认 4 个链接含 `data-code-viewer` 和正确行号，8 个外链含新标签页属性，发布源码与缓存一致。
+- 实际桌面点击弹窗和外链行为为 `not_verified（待统一桌面验收）`。本次属于链接级 T0／T1 修改，不刷新验收 JSON；已有记录可在后续统一验收时更新。

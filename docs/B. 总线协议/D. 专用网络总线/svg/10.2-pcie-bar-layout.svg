@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 520" style="max-width:1100px;width:100%">
+<title>10.2-pcie-bar-layout</title>
+<text x="550" y="38" font-size="28" fill="currentColor" font-weight="700" text-anchor="middle">Memory BAR：属性位、大小掩码与 64 位地址</text>
+<text x="70" y="90" font-size="22" fill="currentColor" font-weight="700" text-anchor="start">一个 32 位 BAR 槽位</text>
+<rect x="70" y="120" width="590" height="100" rx="5" fill="none" stroke="currentColor" stroke-width="2"/>
+<text x="365.0" y="150" font-size="20" fill="currentColor" font-weight="700" text-anchor="middle">31:4</text>
+<text x="365.0" y="183" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">可编程基地址／大小时读回的地址掩码</text>
+<rect x="660" y="120" width="110" height="100" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="2"/>
+<text x="715.0" y="150" font-size="20" fill="currentColor" font-weight="700" text-anchor="middle">3</text>
+<text x="715.0" y="183" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">Prefetchable</text>
+<rect x="770" y="120" width="150" height="100" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="2"/>
+<text x="845.0" y="150" font-size="20" fill="currentColor" font-weight="700" text-anchor="middle">2:1</text>
+<text x="845.0" y="183" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">00＝32 位</text>
+<text x="845.0" y="207" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">10＝64 位</text>
+<rect x="920" y="120" width="110" height="100" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="2"/>
+<text x="975.0" y="150" font-size="20" fill="currentColor" font-weight="700" text-anchor="middle">0</text>
+<text x="975.0" y="183" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">0＝Memory</text>
+<text x="70" y="255" font-size="18" fill="currentColor" font-weight="400" text-anchor="start">bit 0＝1 时是 I/O BAR：地址掩码使用 bits 31:2，bit 1 保留，不套用 Memory 类型位。</text>
+<text x="70" y="310" font-size="22" fill="currentColor" font-weight="700" text-anchor="start">64 位 Memory BAR 占用相邻两个槽位</text>
+<rect x="70" y="340" width="440" height="65" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="2"/>
+<text x="290" y="367" font-size="19" fill="currentColor" font-weight="700" text-anchor="middle">BAR n＋1：地址 bits 63:32</text>
+<text x="290" y="392" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">不是另一个独立 BAR</text>
+<rect x="520" y="340" width="440" height="65" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="2"/>
+<text x="740" y="367" font-size="19" fill="currentColor" font-weight="700" text-anchor="middle">BAR n：地址 bits 31:4＋属性 bits 3:0</text>
+<text x="740" y="392" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">本例低 DWORD＝0xF4000004</text>
+<text x="70" y="448" font-size="18" fill="currentColor" font-weight="400" text-anchor="start">本例 16 KB 探测：读回 0xFFFFFFFF_FFFFC004 → 清除属性位 → 取反加 1＝0x4000。</text>
+<text x="70" y="478" font-size="18" fill="currentColor" font-weight="700" text-anchor="start">分配后：BAR0 基地址＝0xF4000000，寄存器值＝0xF4000004。</text>
+<text x="70" y="506" font-size="18" fill="currentColor" font-weight="700" text-anchor="start">VS 偏移 0x08 → PCI 域地址 0xF4000008。</text>
+</svg>

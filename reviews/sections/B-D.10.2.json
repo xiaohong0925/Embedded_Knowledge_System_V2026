@@ -1,0 +1,90 @@
+{
+  "section": "B-D.10.2",
+  "article": "docs/B. 总线协议/D. 专用网络总线/B-D.10.2_PCIe枚举与配置空间.md",
+  "main_question": "同一 Gen4 RC—NVMe 主实例中，系统怎样发现 0000:62:00.0、为它分配 BAR0 等软件资源，并用只读工具核对枚举结果？",
+  "baseline": {
+    "reviewed_at": "2026-11-30",
+    "article_sha256": "d90f57e5f095b8059ffe1ebf56634b960e7c92c1ee5eb305de0748c5f62a45ee",
+    "agent_sha256": "45a76ce213087f25de1e7e7723eb675cd999e7b5ec90e21d08a1b433e7f4c31a",
+    "plan_sha256": "fda3440b28bc18d30692b8c80c214703f1e2b5018faae14930713e264eba8a40"
+  },
+  "scope": {
+    "outlines": [
+      "docs/00-模板/总线协议_2026深度调研与写作大纲_v3.md",
+      "reviews/designs/B-D.10_PCIe节组设计.md"
+    ],
+    "source_snapshots": [
+      "help-docs/kernel-src-v6.6/include_linux_pci.h",
+      "help-docs/kernel-src-v6.6/include_uapi_linux_pci_regs.h",
+      "help-docs/kernel-src-v6.6/include_linux_ioport.h",
+      "help-docs/kernel-src-v6.6/drivers_pci_probe.c",
+      "help-docs/kernel-src-v6.6/drivers_pci_setup-bus.c",
+      "help-docs/kernel-src-v6.6/drivers_pci_setup-res.c",
+      "help-docs/kernel-src-v6.6/drivers_pci_pci-sysfs.c",
+      "reviews/evidence/B-D.10/pcie-log-2026-11-27.txt",
+      "reviews/evidence/B-D.10/B-D.10.2-source-notes.md"
+    ],
+    "assets": [
+      "docs/B. 总线协议/D. 专用网络总线/svg/10.2-pcie-config-space.svg",
+      "docs/B. 总线协议/D. 专用网络总线/svg/10.2-pcie-bar-layout.svg",
+      "tools/generate_pcie_enumeration_figures.py",
+      "reviews/evidence/B-D.10/10.2-pcie-config-space-preview.png",
+      "reviews/evidence/B-D.10/10.2-pcie-bar-layout-preview.png"
+    ],
+    "related_sections": [
+      "docs/B. 总线协议/D. 专用网络总线/B-D.10.1_PCIe基础与物理层.md",
+      "docs/B. 总线协议/D. 专用网络总线/B-D.10.1_PCIe基础与物理层_transaction.md",
+      "docs/B. 总线协议/D. 专用网络总线/B-D.10.1_PCIe基础与物理层_nvme.md",
+      "docs/B. 总线协议/D. 专用网络总线/B-D.10.3_PCIe Linux驱动与DMA.md",
+      "docs/B. 总线协议/D. 专用网络总线/B-D.10.4_PCIe进阶Gen456信号完整性与AER.md"
+    ]
+  },
+  "reader_checks": {
+    "dependency": {
+      "status": "pass",
+      "evidence": "最终稿重新扫描了文字、代码、图内标签和命令输出。Function、枚举、Domain:BDF、ECAM、DWORD、BIR、FIFO 和内核资源标志均在首次需要处解释；10.1 已建立的 RC、Endpoint、BAR、MMIO、Completion 等只作最小回顾。修正了扫描阶段误用 pci_read_config_dword() 的签名，改为 pci_bus_read_config_dword()。"
+    },
+    "mainline": {
+      "status": "pass",
+      "evidence": "最终正文按配置访问→总线树扫描→配置空间与 PCI 软件兼容边界→BAR 分配→重新枚举→只读验证推进。兼容性正文与 Q7 从事务页迁入本页；首读主线、完整源码路径和工具回查分层，实机 SATA 记录仍明确作为多 Domain 对照。"
+    },
+    "blind_delete": {
+      "status": "pass",
+      "evidence": "移除两幅 SVG、调用链、代码块、输出块和表格后，正文仍能解释 Type 0／1 转发、扫描对象与顺序、BAR 属性与大小、地址转换、错误路径、Capability 和验证边界。两幅图只减少配置偏移和位段回查，不承担唯一论证。"
+    },
+    "follow": {
+      "status": "pass",
+      "evidence": "正常路径从配置读 Completion 走到 Linux 递归扫描、资源写回和驱动交接；重新枚举在工具验证前完成。完整函数链、MSI 字段、多 Domain 实机记录、flags 和补充 setpci 读取均可按需展开，危险写操作提醒保持可见。"
+    }
+  },
+  "verification": {
+    "static_checks": {
+      "status": "pass",
+      "result": "2026-11-30 最终差异执行 git diff --check，无内容错误，仅有既有 LF／CRLF 提示。目标 HTML 含迁移后的 PCI 软件兼容正文和 Q7；rel=prev 指向新增 NVMe 页，已有折叠区与两幅 SVG 保持存在。"
+    },
+    "strict_build": {
+      "status": "pass",
+      "command": "\"/c/Users/75672/AppData/Local/Python/pythoncore-3.14-64/python.exe\" -m mkdocs build --strict",
+      "result": "2026-11-30 对含兼容性迁入的最终正文实际执行，退出码 0，Documentation built in 36.60 seconds。输出包含 Material 团队公告和项目既有 slug／nav INFO，未出现 MkDocs 构建 WARNING。仅表示当前文档严格构建成功。"
+    },
+    "browser": {
+      "status": "not_verified",
+      "result": "not_verified（待统一桌面验收）。只检查了生成 HTML 与直接资源，未执行实际桌面渲染、图片显示或全站浏览器回归；未做窄屏检查。"
+    },
+    "teaching_code": {
+      "compile": "not_applicable",
+      "run": "not_applicable",
+      "target_run": "not_verified",
+      "hardware": "not_applicable",
+      "instrument": "not_applicable",
+      "note": "本节没有教学程序。目标机 lspci／sysfs／setpci 命令未在本轮执行，主实例输出均标为教学构造；实机记录只使用已保存的 SATA 多 Domain 片段。未执行热插拔、DMA、NVMe 功能验证或仪器测量。"
+    }
+  },
+  "open_issues": [
+    "尚未取得完整 PCI-SIG Base Specification 的配置空间章节印刷页码；当前结论定点使用 Linux v6.6 源码、AMD／TI 原厂资料和 pciutils 实现，不伪造规范页码。",
+    "主实例未绑定真实 Gen4 板卡，所有 NVMe ID、BAR 和主实例工具输出均为教学构造，不能据此宣称目标运行或硬件功能验证通过。",
+    "实机记录没有保存完整 Domain 修正命令的回显，正文只给修正后的命令和选择器依据，没有伪造输出。",
+    "reader_checks 的 AI 复核、严格构建和 record_state=current 均不表示人工教学质量通过，仍待用户连续阅读最终稿。"
+  ],
+  "next_action": "由用户人工阅读 B-D.10.2，确认迁移后的 PCI 软件兼容边界是否自然，以及首读主线与按需回查是否减轻文字墙疲劳；确认后再单独处理后续小节。"
+}

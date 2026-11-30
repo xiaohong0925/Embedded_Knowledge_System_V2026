@@ -6,31 +6,80 @@
 
 ## <span class="blue"> 本节导读
 
-[上一页](B-D.10.1_PCIe基础与物理层.md)已经让同一条 Gen4 RC—NVMe 链路完成训练并进入 L0。物理链路可用之后，软件最关心的不再是有没有波形，而是：一次寄存器读怎样变成 PCIe 事务，数据又怎样通过完成包（Completion）返回。
+[上一页](B-D.10.1_PCIe基础与物理层.md)已经让同一条 Gen4 RC—NVMe 链路完成训练并进入 L0。链路可用之后，软件最关心的不再只是有没有波形，而是：一次寄存器读怎样从一条 Linux 访问变成 PCIe 事务，数据又怎样通过完成包（Completion）返回。
 
-本页继续这条链路，增加一笔最小操作：CPU 对 NVMe 的 BAR0 寄存器窗口执行一次 **32 位内存读（Memory Read）**，读取偏移 `0x08` 的 VS（Version）寄存器。VS 是 NVMe 规范定义的只读寄存器，用 Major、Minor、Tertiary 三个字段表示控制器支持的规范版本。
+本页沿一笔最小操作回答这个问题：CPU 对 NVMe 的 BAR0 寄存器窗口执行一次 **32 位内存读（Memory Read）**，读取窗口内偏移 `0x08` 的 VS（Version）寄存器，最后得到 `0x00010400`。
 
-> BAR（Base Address Register，基址寄存器）：配置空间中描述设备地址窗口的寄存器。枚举阶段，系统为设备分配地址窗口；驱动再把窗口映射到 CPU 可访问的地址范围。本页把 BAR0＋`0x08` 作为设备内部偏移，不展开窗口地址如何分配，具体过程归 B-D.10.2。
+主实例继续使用教学构造，不绑定真实板卡：NVMe Endpoint 为 `0000:62:00.0`，BAR0 是 16 KB、64 位、non-prefetchable 内存窗口，已分到 PCI 域地址 `0x00000000f4000000`；控制器报告 NVMe 1.4。枚举和 BAR 映射已经完成，分配过程归 B-D.10.2。地址和返回值用于演示，不是实测结果。
+
+`0000:62:00.0` 用 Domain:BDF（Domain:Bus.Device.Function）定位一个 Function。Function 是拥有独立配置空间和驱动绑定关系的功能单元，BDF 分别给出总线、设备和功能号。PCI 域地址由 RC 和沿途桥用于路由 Memory 请求，不必然等于 CPU 物理地址；`non-prefetchable` 表示不应以预取方式访问这个寄存器窗口，避免预取引入寄存器副作用，详细属性位归 B-D.10.2。
+
+本节覆盖：配置空间与 BAR 窗口的区别、`readl()` 的软件起点、PCIe 三层分工、Memory Read 与 Completion 的完整往返、请求字段、链路校验与重传，以及 Posted 与 Non-Posted 的完成模型。
+
+先连续走完一次正常 VS 读取，再按需放大字段和可靠性细节。真实 NVMe 复合读取和 Completion 异常取证移到[下一页](B-D.10.1_PCIe基础与物理层_nvme.md)；PCI 软件模型与旧驱动兼容边界归 B-D.10.2。
+
+---
+
+## <span class="blue"> 先把访问对象落到两个地址空间
+
+“读取偏移 `0x08`”本身没有说明读的是哪里。配置空间和 BAR 窗口都按偏移组织寄存器，但用途不同：
+
+- **配置空间**保存 PCIe 统一规定的身份、Header、BAR、Capability 等字段，`setpci` 可以按配置偏移读取；
+- **BAR 窗口**是设备通过 BAR 暴露给软件的寄存器或数据区域，窗口内部布局由相应设备协议定义。本例的 VS 就是 NVMe 规范定义的控制器寄存器，与 FPGA 厂商在自定义 BAR 窗口中放置寄存器是同一类关系。
+
+![配置空间与 NVMe BAR0 窗口中同名偏移的区别](svg/10.1-pcie-address-spaces.svg)
+
+图中左侧的 BAR0 槽位只负责描述窗口，右侧才是窗口内部的寄存器。窗口起点的 CAP（Controller Capabilities，控制器能力）描述控制器能力，VS 则报告控制器支持的 NVMe 规范版本，本页只展开 VS。Type 0 Header 是 Endpoint 等普通 Function 使用的配置头布局，Type 1 Header 是 Root Port 或 Switch 端口等桥使用的布局；完整 Header、BAR 大小探测和地址分配不在本页重复，分别见 B-D.10.2 的配置空间图和 BAR 图。
+
+### 驱动里的同一个动作
+
+Linux v6.6 的 NVMe 驱动在 `nvme_pci_configure_admin_queue()` 中直接读取 VS。下面是 [`drivers/nvme/host/pci.c:1726-1727`](code/B-D.10.1/kernel-v6.6/drivers/nvme/host/pci.c){: data-code-viewer="true" data-code-title="pci.c" data-code-path="Linux v6.6 · drivers/nvme/host/pci.c" data-code-lines="1726-1727"} 的真实节选：
+
+```c
+dev->subsystem = readl(dev->bar + NVME_REG_VS) >= NVME_VS(1, 1, 0) ?
+                         NVME_CAP_NSSRC(dev->ctrl.cap) : 0;
+```
+
+`dev->bar` 是驱动已经建立的 BAR0 映射起点，`NVME_REG_VS` 在 `include/linux/nvme.h` 中定义为 `0x0008`。因此，`readl(dev->bar + NVME_REG_VS)` 与后文“验证回查”中的 `pcimem .../resource0 0x08 w` 描述的是同一个目标：BAR0 内部偏移 `0x08` 的 32 位 NVMe 版本寄存器。`NVME_VS(1, 1, 0)` 组合出用于比较的版本号，`NVME_CAP_NSSRC(...)` 检查另一项控制器能力；当前只需跟踪 `readl()` 如何取得 VS，不必展开这项能力。
+
+> BAR（Base Address Register，基址寄存器）：配置空间中描述设备地址窗口的寄存器。BAR 原始值、CPU 侧资源地址和映射后的内核虚拟地址不是同一个对象；驱动应使用 PCI 资源接口和合适的映射接口，不把 BAR 原始值直接当成虚拟地址。
 
 <!-- -->
 
-> MMIO（Memory-Mapped I/O，内存映射输入输出）：CPU 用访问内存地址的方式访问设备寄存器。对软件而言是一次 load 指令，对 PCIe 而言则需要由 RC 生成 Memory Read 事务。
+> MMIO（Memory-Mapped I/O，内存映射输入输出）：CPU 用访问内存地址的方式访问设备寄存器。对软件而言是一次 load 或 `readl()`，对 PCIe 而言则需要由 RC 生成 Memory Read 事务。可移植驱动通过 `readl()`／`writel()` 访问 `__iomem` 指针，不用普通指针解引用代替这些访问接口。
 
-本页再作两项教学假设：枚举和 BAR 映射已经完成；这块教学用 NVMe 控制器报告 NVMe 1.4，因此 VS 返回 `0x00010400`。返回值只用于演示版本字段，不是某块 SSD 的实测结果。
+---
 
-本节覆盖：Memory Read 的完整往返、事务层与数据链路层、投递与非投递事务、请求匹配、链路校验与重传、流控信用、完成超时的证据边界，以及 PCI 软件兼容与设备驱动兼容的区别。
+## <span class="blue"> 先建立三层分工，再跟随同一个包
+
+上一节只说明软件要读 BAR0＋`0x08`，还没有说明这个请求怎样到达设备。PCIe 把这件事拆给三层，各层回答的问题不同：
+
+| 层 | 在本笔 VS 读取中回答的问题 | 对应对象 |
+|---|---|---|
+| 事务层 | 读哪里、读多少、结果属于哪笔请求 | Memory Read Request、Completion、地址和请求匹配 |
+| 数据链路层 | 这段 Link 上是否收对，损坏怎样重发，对端是否有接收空间 | 序列号、链路校验、确认、重传、接收信用 |
+| 物理层 | 包怎样变成线上符号并经 Lane 发出 | 编码、串化、Gen4 x4 Link |
+
+> TLP（Transaction Layer Packet，事务层数据包）：PCIe 表达内存读写、配置读写、消息和 Completion 等事务的基本数据包。头部描述事务类型、地址、长度和路由所需信息，某些 TLP 还携带数据载荷。
+
+三层不是三个可以任意调换顺序的名词。发送侧先由事务层形成 TLP，再由数据链路层添加逐跳传输信息，最后由物理层发送；接收侧按相反顺序还原。下面仍沿同一个 VS 读取，不更换地址、设备或返回值。
 
 ---
 
 ## <span class="blue"> 先给全路：一次 VS 读取怎样返回 0x00010400
 
-下图按时间顺序展示正常路径。读图时先跟踪实线请求，再跟踪虚线 Completion；RC 与 Endpoint 之间的每一段都同时经过事务层、数据链路层和物理层，不是只有一根“Direct”连线。
+交互图从真实 `readl()` 开始，逐步展开地址、Request、链路封装、Endpoint 和 Completion。使用“下一步”可以停在某一层核对，播放只用于串联状态，不代替后面的文字推演。
 
-> TLP（Transaction Layer Packet，事务层数据包）：PCIe 表达内存读写、配置读写、消息和 Completion 等事务的基本数据包。头部描述事务类型、地址、长度和路由所需信息，某些 TLP 还携带数据载荷。
+<div class="interactive-demo">
+  <iframe
+    src="../html/10.1-pcie-mmio-transaction.html"
+    title="一次 NVMe VS 读取：从 MMIO 到 Completion"
+    loading="lazy"
+    style="width:100%;height:620px;border:0;"
+  ></iframe>
+</div>
 
-<!-- -->
-
-> Requester ID／Tag：Completion 的匹配依据。Requester ID 标识请求者，Tag 区分同一请求者的多个未完成事务，两者共同找回原来的请求。
+静态路径先压缩成两次方向相反的传输。RC 与 Endpoint 之间的每一段都经过事务层、数据链路层和物理层，不是绕过这些层次的一对一直接连接。
 
 ```mermaid
 sequenceDiagram
@@ -38,35 +87,106 @@ sequenceDiagram
     participant CPU as CPU／驱动
     participant RC as Root Complex
     participant EP as NVMe Endpoint
-    CPU->>RC: 对 BAR0＋0x08 执行 32 位 MMIO 读
-    Note over RC: 事务层生成 Memory Read Request TLP
-    RC->>EP: Requester ID＋Tag＋地址＋长度＝4 字节
-    Note over RC,EP: 数据链路层校验，物理层编码并发送
+    CPU->>RC: readl(BAR0＋0x08)
+    Note over RC: 目标地址＝0xF4000008，生成 Memory Read Request
+    RC->>EP: Requester ID＋Tag＋地址＋Length＝1 DW
+    Note over RC,EP: 发送侧链路层封装和物理层编码，接收侧解码并校验
     Note over EP: 地址命中 BAR0＋0x08，读取 VS
     EP-->>RC: Completion TLP，携带相同 Requester ID／Tag 和 VS 数据
-    Note over RC,EP: 回程同样经过链路校验与物理传输
+    Note over RC,EP: 回程同样按发送封装、物理传输、接收校验处理
     RC-->>CPU: MMIO 读完成，得到 0x00010400
 ```
 
-正常闭环包含两次方向相反的传输：Memory Read Request 从 RC 到 Endpoint，Completion 从 Endpoint 回到 RC。缺少第二段，CPU 的这次读取就不能正常完成。
+缺少第二段，CPU 的这次读取就不能正常完成。链路层的接收确认只针对这段 Link，Completion 才完成这笔 Non-Posted 事务，两者不能互相替代。
 
 ### 1. CPU 发起 MMIO 读
 
-驱动对已经映射的 BAR0 窗口执行 32 位读取，设备内部偏移为 `0x08`。CPU 不需要知道 TLP 的格式，它看到的是一次地址访问；RC 负责把这个访问转换为 PCIe Memory Read Request。
+驱动对已经映射的 BAR0 窗口执行 `readl(dev->bar + NVME_REG_VS)`。CPU 不需要组装 TLP，它看到的是一次地址访问；RC 负责把访问转换为 PCIe Memory Read Request。
 
 本例只读 4 字节，因此正常时只需一个携带 4 字节数据的 Completion。更大的 Memory Read 可能由多个 Completion 分段返回，不能用本例推成所有读取都只有一个回程包。
 
 ### 2. RC 在事务层生成 Request TLP
 
-Memory Read Request 不携带 VS 数据，因为数据尚且在设备中。它至少要携带让 Endpoint 找到目标寄存器的信息，以及让回程 Completion 找到原请求的信息：
+Memory Read Request 不携带 VS 数据，因为数据尚且在设备中。它至少要携带：
 
-- 地址与长度：目标是 BAR0＋`0x08`，长度为 4 字节；
-- Requester ID：标识请求者；
+- 地址与长度：目标是 `0xf4000008`，`Length=1 DW`，对应 4 字节；
+- Requester ID：标识请求者，并参与 Completion 的回程路由；
 - Tag：在同一个请求者的多个未完成事务中标识这一笔请求。
 
-请求者可能同时发出多笔需要回程的事务，只靠“Completion 从哪块设备来”并不足以确定它属于哪一次读取，因此必须保留 Requester ID／Tag 的对应关系。
+这里要分开三个动作：
 
-先看字段位置，再进入数据链路层。上图只展开事务层组装的 TLP，下图展开同一份内容在一段 Link 上被数据链路层封装后的样子。
+1. Request 按目标地址沿下游路径找到目标 Endpoint；
+2. Completion 按 Requester ID 沿回程找到原请求者；
+3. 请求者再用 Tag 找到本地挂起的那笔读取。
+
+本例 RC 与 NVMe 直连，没有 Switch 逐跳选择；经过桥或 Switch 时所需的地址窗口和总线范围归 B-D.10.2。Tag 也不是设备的永久身份：RC 发出请求前登记挂起状态并分配 Tag；收齐 Completion，或请求因超时等原因终止后，清除挂起状态并按实现规则回收 Tag。原请求尚未终止时，不能把同一 Tag 再分给另一笔请求。
+
+### 3. 数据链路层完成这一段 Link 的正常交接
+
+发送侧为 TLP 添加 Sequence（链路序号）和 LCRC（Link CRC，链路循环冗余校验），接收侧据此检查这段 Link 上的包是否按序、完整地到达。这里的正常路径只要求知道：链路层负责逐跳交接，不能把它的接收确认当成 NVMe 已经返回 VS。
+
+若校验失败，发送侧可以重发仍保存在重传缓冲区中的包；接收信用则限制发送方不能越过对端的可用接收空间。完整的失败重传和信用更新放在正常路径之后，读者可以先完成这次 VS 读取，再回来展开。
+
+### 4. 物理层把包变成线上符号
+
+物理层完成编码、串化和发送。Gen4 使用 128b/130b，4 条 Lane 协同传输这条 Link 的数据；接收端再完成相反过程。
+
+上一页计算的 Gen4 x4 理论带宽描述这里的传输能力，但它不能说明 VS 读取需要多长时间。一次 4 字节寄存器读还包含包头、链路控制和往返延迟，不能用 `4 ÷ 7.877 GB/s` 推算完整耗时。
+
+### 5. Endpoint 命中 BAR0＋0x08
+
+Endpoint 接收并校验包后，事务层根据事务类型和地址识别：这是一次 Memory Read，目标落在自己的 BAR0 窗口内，偏移为 `0x08`。
+
+NVMe 控制器随后读取 VS。教学假设控制器支持 NVMe 1.4，各字段为：
+
+```text
+VS[31:16] = 0x0001  Major Version
+VS[15:08] = 0x04    Minor Version
+VS[07:00] = 0x00    Tertiary Version
+合并结果  = 0x00010400
+```
+
+如果地址不落在有效窗口，或设备不能完成该请求，结果就不再是这条正常路径；[下一页](B-D.10.1_PCIe基础与物理层_nvme.md)会在真实 NVMe 读取之后处理这类异常。
+
+### 6. Endpoint 返回 Completion TLP
+
+Endpoint 生成 Completion TLP，写入原请求的 Requester ID 和 Tag，并携带 `0x00010400`。Completion Status 表示事务是否成功完成；只有 Successful Completion 才对应本例的正常 VS 返回。
+
+回程同样经过数据链路层和物理层。RC 收到 Completion 后，用 Requester ID／Tag 找到此前挂起的 MMIO 读，再把数据交回 CPU。
+
+### 7. CPU 得到结果
+
+CPU 的 32 位读取最终得到 `0x00010400`。软件可以据此判断设备报告的 NVMe 版本，但不能仅凭这个值推断 SSD 的实际读写速度、健康状态或链路速率。
+
+至此，正常路径形成完整闭环：
+
+```text
+readl(dev->bar + NVME_REG_VS)
+→ RC 生成 Memory Read Request TLP
+→ Endpoint 命中 BAR0＋0x08
+→ Completion TLP 携带 VS
+→ CPU 得到 0x00010400
+```
+
+真实驱动最直接的软件观察点是这次 MMIO 读取的返回值，具体驱动访问归 B-D.10.3；普通 `lspci` 主要呈现配置空间和能力状态，不能证明本例线上 Request／Completion 的细节。需要观察线上 TLP 时应使用 PCIe 协议分析仪；本页的 Gen4 RC—NVMe 实例、图示和 VS 返回值均为教学模型，不是抓包或实机输出。
+
+---
+
+## <span class="blue"> 放大同一笔事务：字段与逐跳封装
+
+### Request 与 Completion 的字段怎样配合
+
+下图把 Request 和 Completion 展开到 DW（Double Word，双字，4 字节）级。BAR0 的 64 位属性描述窗口可表达的地址范围，并不要求每笔请求都使用 4DW 头；本例实际目标地址 `0xf4000008` 仍在 32 位地址范围内，因此 Request 使用 3DW 头。“32 位读取”指数据宽度，“32 位地址”指地址格式，两者也不是同一个概念。
+
+![32 位地址的 Memory Read Request 与 Completion with Data 头部字段对照，Requester ID 和 Tag 用于匹配](svg/10.1-pcie-memory-read-tlp-headers.svg)
+
+读图时先看左侧 Request：DW1 的 Requester ID／Tag 给回程匹配使用，DW2 给出目标地址，后面没有数据。再看右侧 Completion with Data：Completion Status 表示事务结果，Requester ID／Tag 与原请求一致，3DW 头之后才是 4 字节 VS 数据。图中省略了本例不需要展开的保留位和属性字段。
+
+其余标签作最小识别即可：**Fmt／Type** 共同决定包类型、头部长度以及是否带数据；**First BE／Last BE** 标记首末 DW 中哪些字节有效；**Completer ID** 标识返回 Completion 的设备；**Lower Address** 记录返回数据起始地址的低位，不承担 Requester ID／Tag 的匹配职责。
+
+*权威原图定位：AMD《Understanding Performance of PCI Express Systems》WP350 v1.2，第 4 页 Figure 3“Memory Request Header Format”及 Figure 4“ACK 示例”；[官方 PDF](https://docs.amd.com/api/khub/documents/4uw~7uS2eK5x7lKbNdxWlw/content){: target="_blank" rel="noopener noreferrer"}。当前字段图依据已核验布局改绘，Completion 另经 [AMD PG213](https://docs.amd.com/r/en-US/pg213-pcie4-ultrascale-plus/Requester-Completion-Descriptor-Format){: target="_blank" rel="noopener noreferrer"} 核对，不是协议分析仪抓包。官方 PDF 未提供本文可直接复制整页的开放许可，因此正文不复制该页截图。*
+
+再看封装层次：上面的字段图只展开事务层组装的 TLP，下图展开同一份内容在一段 Link 上被数据链路层封装后的样子。Sequence 是发送侧为 TLP 添加的链路序号，LCRC 是检查这段 Link 传输是否损坏的链路循环冗余校验，ECRC 则是可选的端到端校验。
 
 <svg viewBox="0 0 900 330" xmlns="http://www.w3.org/2000/svg" style="max-width:900px;width:100%">
 <title>TLP 字段与数据链路层 Sequence 和 LCRC 的关系</title>
@@ -98,201 +218,161 @@ Memory Read Request 不携带 VS 数据，因为数据尚且在设备中。它�
 
 Memory Read Request 只有头部，没有 VS 数据；Completion 才在本例的 Data 位置携带 4 字节 VS。Sequence 和 LCRC 服务于每一段 Link，不能把它们画成所有路径共享不变的端到端字段。
 
-### 3. 数据链路层为这一段 Link 提供可靠传输
+??? details "深入：链路校验、重传与流控"
 
-> DLLP（Data Link Layer Packet，数据链路层数据包）：数据链路层自身使用的控制包，用于 TLP 的 ACK／NAK、流控和电源管理等，不承载本例的 VS 用户数据。
+    > DLLP（Data Link Layer Packet，数据链路层数据包）：数据链路层自身使用的控制包，用于 TLP 的 ACK／NAK、流控和电源管理等，不承载本例的 VS 用户数据。
 
-发送侧在 TLP 外增加序列号和 LCRC（Link CRC，链路循环冗余校验），接收侧据此检查这段 Link 上是否出现损坏。TLP 还可以选择携带端到端循环冗余校验（ECRC），它与 LCRC 不是一回事：
+    发送侧在 TLP 外增加序列号和 LCRC（Link CRC，链路循环冗余校验），接收侧据此检查这段 Link 上是否出现损坏。TLP 还可以选择携带端到端循环冗余校验（ECRC），它与 LCRC 不是一回事：
 
-| 校验 | 作用范围 | 本页需要区分的重点 |
-|---|---|---|
-| LCRC | 每一段 PCIe Link | 数据链路层用它检查链路传输是否损坏，Switch 的每一跳分别处理 |
-| 可选 ECRC | 请求者与最终完成者之间 | 用于端到端完整性检查，不替代逐跳 LCRC |
+    | 校验 | 作用范围 | 本页需要区分的重点 |
+    |---|---|---|
+    | LCRC | 每一段 PCIe Link | 数据链路层用它检查链路传输是否损坏，Switch 的每一跳分别处理 |
+    | 可选 ECRC | 请求者与最终完成者之间 | 用于端到端完整性检查，不替代逐跳 LCRC |
 
-> ACK／NAK：接收方对链路包确认或否认的 DLLP。ACK 表示相应 TLP 已在这段 Link 上被正确接收，NAK 表示需要重传；ACK 不表示设备业务操作已经成功。
+    > ACK／NAK：接收方对链路包确认或否认的 DLLP。ACK 表示相应 TLP 已在这段 Link 上被正确接收，NAK 表示需要重传；ACK 不表示设备业务操作已经成功。
 
-<!-- -->
+    <!-- -->
 
-> Replay buffer（重传缓冲区）：发送侧保存尚未得到确认的 TLP 的缓冲区。收到 NAK 或出现需要重放的条件时，发送侧可以重新发送保存的包；收到相应 ACK 后，这些包才能从缓冲区清除。
+    > Replay buffer（重传缓冲区）：发送侧保存尚未得到确认的 TLP 的缓冲区。收到 NAK 或出现需要重放的条件时，发送侧可以重新发送保存的包；收到相应 ACK 后，这些包才能从缓冲区清除。
 
-下面用 `SEQ=5` 演示一次校验失败后的重传。这里仍是 Request 或 Completion 在一段 Link 上的传输过程，不是 NVMe 重新执行一次 VS 读取。
+    下面用 `SEQ=5` 演示一次校验失败后的重传。这里仍是 Request 或 Completion 在一段 Link 上的传输过程，不是 NVMe 重新执行一次 VS 读取。
 
-```mermaid
-sequenceDiagram
-    participant S as 发送端
-    participant R as 接收端
-    S->>R: TLP，SEQ=5
-    Note over R: LCRC 校验失败
-    R-->>S: NAK
-    Note over S: Replay Buffer 中仍保留 SEQ=5
-    S->>R: 重发 TLP，SEQ=5
-    Note over R: 本次 LCRC 校验通过
-    R-->>S: ACK，下一期望 SEQ=6
-    Note over S: 清除 Replay Buffer 中的 SEQ=5
+    ```mermaid
+    sequenceDiagram
+        participant S as 发送端
+        participant R as 接收端
+        S->>R: TLP，SEQ=5
+        Note over R: LCRC 校验失败
+        R-->>S: NAK
+        Note over S: Replay Buffer 中仍保留 SEQ=5
+        S->>R: 重发 TLP，SEQ=5
+        Note over R: 本次 LCRC 校验通过
+        R-->>S: ACK，AckNak_SEQ_NUM=5
+        Note over S: 清除 Replay Buffer 中截至 SEQ=5 的包
+    ```
+
+    完整过程是：接收方发现 `SEQ=5` 的 LCRC 校验失败后返回 NAK；发送方从 Replay Buffer 取出同一 TLP，仍以 `SEQ=5` 重发，因为它还是同一份链路层数据；接收方本次校验通过并返回 ACK；发送方收到 ACK 后才清除对应缓冲。
+
+    序号有两个容易混淆的位置：接收端内部的 `NEXT_RCV_SEQ` 在正确接收 `SEQ=5` 后更新为 6，表示下一期望；线上 ACK DLLP 的 `AckNak_SEQ_NUM` 使用 `NEXT_RCV_SEQ-1`，因此本例填 5。它确认截至 `SEQ=5` 已正确接收的 TLP，发送端据此清除 `SEQ=5` 及此前仍未确认的 TLP。
+
+    <!-- -->
+
+    > 流控信用（Flow Control Credit）：接收方把可用接收缓冲空间通告为信用，发送方只有拥有足够信用时才能发送相应类别的 TLP。接收方释放缓冲后继续用 DLLP 更新信用，避免发送方仅凭自身速度把对端缓冲压满。
+
+    以本例下行 Request 为例，Endpoint 先通告自己可接收这类请求的信用；RC 发出 Request 后扣减本地记录的可用信用；Endpoint 把 Request 交给事务层并释放对应接收缓冲后，再用 UpdateFC DLLP 通告新增信用。反方向的 Completion 使用 Completion 类别的信用，不与 Request 共用同一类别。信用只回答对端是否有接收空间，不代替 ACK 的正确接收确认。
+
+    本例的 Request 和 Completion 都受这些机制约束。它们提供的是**逐段链路的传输可靠性**，不能保证设备永不出错，也不能代替事务层的成功／失败状态。
+
+---
+
+## <span class="blue"> Posted 与 Non-Posted：从真实读写动作看完成模型
+
+看同一块 NVMe 上的两个软件动作：前面已经完成的 VS 读取，以及用于对照的提交队列门铃写。第二个动作只用于比较完成模型，详细复合读取放在下一页：
+
+```c
+/* VS 读：请求者需要等待 Completion */
+readl(dev->bar + NVME_REG_VS);
+
+/* 提交队列门铃写：设备通知动作不要求 Completion */
+writel(nvmeq->sq_tail, nvmeq->q_db);
 ```
 
-图中的 `SEQ=5` 重发时序号不变，因为它还是同一份链路层数据。ACK 中的序号表示接收方下一期望收到的序号，所以收到 `SEQ=5` 后确认的是下一期望 `SEQ=6`，不是把原包改成 `SEQ=6`。
+`nvmeq->sq_tail` 是提交队列尾指针，`q_db` 指向该队列的门铃寄存器；门铃用来通知设备队列中有新命令。第一行是 Non-Posted（非投递型）Memory Read，因为请求者必须等待 Completion，不能靠“包已经发到线上”推断读取成功。第二行来自真实 `nvme_write_sq_db()`，是 Posted（投递型）Memory Write，不要求 Completion。返回 Completion 的一方称为 Completer（完成者），本例就是 NVMe Endpoint。
 
-<!-- -->
+访问配置空间的 Configuration Read／Write 也属于 Non-Posted：配置读需要 Completion 带回数据，配置写虽然不带回数据，也要用 Completion 报告完成状态。MSI／MSI-X（Message Signaled Interrupt，消息信号中断）则通常由设备向预定地址写入预定数据，线上表现为 Posted Memory Write，由中断相关硬件接收并转化为中断。
 
-> 流控信用（Flow Control Credit）：接收方把可用接收缓冲空间通告为信用，发送方只有拥有足够信用时才能发送相应类别的 TLP。接收方释放缓冲后继续用 DLLP 更新信用，避免发送方仅凭自身速度把对端缓冲压满。
-
-本例的 Request 和 Completion 都受这些机制约束。它们提供的是**逐段链路的传输可靠性**，不能保证设备永不出错，也不能代替事务层的成功／失败状态。
-
-### 4. 物理层把包变成线上符号
-
-物理层完成编码、串化和发送。Gen4 使用 128b/130b，4 条 Lane 协同传输这条 Link 的数据；接收端再完成相反过程。
-
-上一页计算的 Gen4 x4 理论带宽描述这里的传输能力，但它不能说明 VS 读取需要多长时间。一次 4 字节寄存器读还包含包头、链路控制和往返延迟，不能用 `4 ÷ 7.877 GB/s` 推算完整耗时。
-
-### 5. Endpoint 命中 BAR0＋0x08
-
-Endpoint 接收并校验包后，事务层根据事务类型和地址识别：这是一次 Memory Read，目标落在自己的 BAR0 窗口内，偏移为 `0x08`。
-
-NVMe 控制器随后读取 VS。教学假设控制器支持 NVMe 1.4，各字段为：
-
-```text
-VS[31:16] = 0x0001  Major Version
-VS[15:08] = 0x04    Minor Version
-VS[07:00] = 0x00    Tertiary Version
-合并结果  = 0x00010400
-```
-
-如果地址不落在有效窗口，或设备不能完成该请求，结果就不再是这条正常路径，后文的错误分支会处理这种差异。
-
-### 6. Endpoint 返回 Completion TLP
-
-Endpoint 生成 Completion TLP，写入原请求的 Requester ID 和 Tag，并携带 `0x00010400`。Completion Status 表示事务是否成功完成；只有 Successful Completion 才对应本例的正常 VS 返回。
-
-回程同样经过数据链路层和物理层。RC 收到 Completion 后，用 Requester ID／Tag 找到此前挂起的 MMIO 读，再把数据交回 CPU。
-
-### 7. CPU 得到结果
-
-CPU 的 32 位读取最终得到 `0x00010400`。软件可以据此判断设备报告的 NVMe 版本，但不能仅凭这个值推断 SSD 的实际读写速度、健康状态或链路速率。
-
-至此，正常路径形成完整闭环：
-
-```text
-MMIO 读
-→ Memory Read Request TLP
-→ Endpoint 命中 BAR0＋0x08
-→ Completion TLP 携带 VS
-→ CPU 得到 0x00010400
-```
-
----
-
-## <span class="blue"> Posted 与 Non-Posted：区别在事务是否需要 Completion
-
-Memory Read 属于 Non-Posted（非投递型）事务，因为请求者必须等待 Completion。PCIe 不能靠“包已经发到线上”推断读取已经成功。与之相对，Posted（投递型）事务不要求 Completion。返回 Completion 的一方称为 Completer（完成者），本例就是 NVMe Endpoint。
-
-| 事务 | 类型 | 正常结果 |
+| 软件动作或事务 | 类型 | 正常结果 |
 |---|---|---|
-| Memory Read | Non-Posted | Completer 返回携带数据的 Completion |
-| Configuration Read／Write | Non-Posted | Completer 返回 Completion；配置写不需要数据载荷，但仍需完成状态 |
-| Memory Write | Posted | 包发出后不要求 Completion，写入错误需要通过其他错误机制发现 |
-| MSI／MSI-X（消息信号中断） | 通常表现为 Posted Memory Write | 设备向预定地址写入预定数据，由中断相关硬件接收并转化为中断信号 |
+| `readl()` 读 BAR 窗口 | Non-Posted Memory Read | Completer 返回携带数据的 Completion |
+| `setpci` 配置读／配置写 | Non-Posted Configuration Read／Write | 配置读带回数据，配置写也报告完成状态 |
+| `writel()` 写门铃或其他 Memory 窗口 | Posted Memory Write | 不要求 Completion，写入错误需要通过其他机制发现 |
+| MSI／MSI-X | 通常表现为 Posted Memory Write | 中断相关硬件接收消息并转化为中断 |
 
-Posted 不等于“一定可以忽略错误”，Non-Posted 也不等于“一定卡死”。两者描述的是事务完成模型，不是可靠性等级。
-
-本页主实例只有 Memory Read。DMA（Direct Memory Access，设备主动读写主机内存）和 MSI／MSI-X 只是用于对照的第二类操作，不会与 VS 读取混成同一笔事务；其配置面和驱动代码分别归 B-D.10.2、B-D.10.3。
+Posted 不等于“一定可以忽略错误”，Non-Posted 也不等于“一定卡死”。两者描述的是事务完成模型，不是可靠性等级。DMA（Direct Memory Access，设备主动读写主机内存）和 MSI／MSI-X 只是用于对照的第二类操作，其配置面和驱动代码分别归 B-D.10.2、B-D.10.3。
 
 ---
 
-## <span class="blue"> 从一次 VS 读取扩展到一笔 4 KB NVMe 读取
+## <span class="blue"> 用只读工具复核同一笔 VS 读取
 
-前面的 VS 读取只有一笔 Memory Read 和一次 Completion。真实 SSD 读取则是一组事务协作，下面引入的是**第二笔、复合操作**：CPU 要求 SSD 把 4 KB 数据送入主机内存。它仍使用同一条 RC—NVMe 链路，但不是前面那次 VS 读取。
+正常路径已经闭合，下面才把同一次访问换回命令视图。它们用于核对两个地址空间和教学预期值，不改变前面的 Request／Completion 机制。
 
-1. **驱动准备命令。** 驱动把读命令写入主机内存中的提交队列（Submission Queue）。这一步发生在主机内存，不需要经过 PCIe；队列只是双方约定的一块共享数据结构。
-2. **驱动通知设备。** 驱动写 SSD 的门铃寄存器（Doorbell，用来通知设备“队列里有新命令”的 MMIO 寄存器）。RC 把这次 MMIO 写转换为下行 Memory Write TLP。
-3. **设备取得并执行命令。** SSD 通过 DMA 从主机内存读取提交队列中的命令，再从闪存介质（NAND）取出目标数据。这里的 DMA 读同样需要设备发起 Memory Read，并接收主机返回的 Completion。
-4. **设备写回数据。** SSD 通过 DMA 把 4 KB 数据写入主机内存。线上表现为一个或多个上行 Posted Memory Write TLP，具体分包取决于设备允许的最大包载荷和实际实现，不能把 4 KB 想成必须装进一个 TLP。
-5. **设备报告完成。** SSD 把完成项写入主机内存中的完成队列（Completion Queue），再发送 MSI 中断消息。主机软件随后处理完成项，并从已经写入的主机内存中取得 4 KB 数据。
+??? details "验证回查：用 setpci 与 pcimem 分清同名偏移"
 
-这个过程说明 Endpoint 不只是被动响应者：它也能作为 **Bus Master（总线主，能够主动发起内存读写事务的一方）**读取命令、搬移数据并报告完成。命令下行与数据、完成通知上行使用同一条 Link 的不同方向通道，因此带宽按方向分别计算。
+    先读 BAR0 低 DWORD。`.l` 表示 32 位配置访问：
 
-队列格式、门铃地址、DMA 映射、完成中断和驱动错误清理归 B-D.10.3。本页只要求读者能把复合操作拆回一个个 Memory Read、Memory Write、Completion 和中断消息。
+    ```bash
+    setpci -s 0000:62:00.0 10.l
+    ```
 
----
+    ```text
+    f4000004
+    ```
 
-## <span class="blue"> Completion 没有正常返回时，能推断到哪里
+    这是主实例的教学预期值，不是实机回显。清除低 4 位属性后得到窗口基址 `0xf4000000`，属性 `0x4` 表示 64 位 Memory、non-prefetchable。
 
-Non-Posted 请求可能正常完成，也可能返回错误状态，或者在超时前没有任何 Completion 回来。
+    再读配置空间的 `0x08`：
 
-| 观察结果 | 能确认的事实 | 不能直接确认的原因 |
-|---|---|---|
-| Successful Completion | 这笔事务由 Completer 成功完成 | 不能据此证明整个链路长期稳定 |
-| Unsupported Request | Completer 表示不支持或不能接受该请求 | 不能仅凭状态判断是地址、窗口使能还是设备实现问题 |
-| Completer Abort | Completer 表示自己无法完成该请求 | 不能直接判断是设备逻辑、链路还是主机配置 |
-| Completion Timeout | 请求者在规定时间内没有等到对应 Completion | 不能直接排除 CPU 侧地址、映射、设备命令寄存器配置或电源管理问题 |
+    ```bash
+    setpci -s 0000:62:00.0 08.l
+    ```
 
-Completion Timeout 只说明“没有正常等到回程结果”。Endpoint 没有响应、链路中断、设备处于低功耗、BAR 或内存空间访问使能配置错误、地址映射错误和 Root Port 处理异常都可能参与其中。具体 CPU／SoC 对超时访问的返回方式也不同，不能把所有平台都写成永久卡死。
+    ```text
+    01080200
+    ```
 
-面对这类错误，首先停止把反复读取当成修复手段，保留当时的 BDF（Bus:Device.Function，总线:设备:功能号）、目标地址、链路两端状态和错误日志，再分别检查：
+    这里的 `0x08` 属于 Type 0 Header：最低字节是 Revision ID，较高的三个字节组成 Class Code。Class Code 是描述设备类别和编程接口的字段，`0x010802` 在本例表示 NVMe 编程接口类别。它不是 VS。
 
-1. 这笔访问是否使用了当前有效的 BAR 窗口和地址映射；
-2. 设备的内存空间访问是否仍被允许，驱动是否仍绑定且设备未进入不可访问状态；
-3. 链路当前是否在线，是否发生重训、意外移除或电源状态变化；
-4. AER（Advanced Error Reporting，高级错误报告）和主控日志记录了哪一类错误。
+    如果目标机已经安装 `pcimem`，且当前平台支持 sysfs BAR 映射，可以在受控环境中用下面的形式读取 BAR0＋`0x08`：
 
-恢复动作取决于证据：重新建立有效配置、等待设备恢复可访问状态，或在驱动和系统参与下执行复位与重新枚举。AER 的详细判读归 B-D.10.4，驱动错误恢复归 B-D.10.3，本页不安排直接改写配置寄存器的实验。
+    ```bash
+    pcimem /sys/bus/pci/devices/0000:62:00.0/resource0 0x08 w
+    ```
 
----
+    教学预期输出的关键行是：
 
-## <span class="blue"> PCI 软件兼容不等于旧驱动可以驱动任意新设备
+    ```text
+    0x0008: 0x00010400
+    ```
 
-PCIe 保留了 PCI 的发现与配置模型：设备仍通过总线、设备、功能号寻址，配置空间中仍有 BAR 等标准结构，操作系统仍能用相似的机制发现设备并分配资源。
+    `resource0` 对应内核资源树中的 BAR0，`0x08` 是这个窗口内的偏移，`w` 表示一次 4 字节读取。未安装时，官方源码可用 `git clone https://github.com/billfarrow/pcimem.git` 取得，并在支持 POSIX `mmap()` 的 Linux 环境中用 `make` 构建；本页没有在实际 Linux 目标机上编译或运行该工具。
 
-配置空间的兼容布局也有明确边界：PCI 时代的标准配置空间为 256 字节，PCIe 保留前 256 字节的兼容布局，同时把可寻址配置空间扩展为 4 KB，以容纳 PCIe 扩展能力。
-
-这种兼容回答的是“系统软件能否沿用发现与配置模型”，不是“任意旧设备驱动能否操作任意新硬件”。设备驱动仍然依赖：
-
-- 厂商 ID／设备 ID（Vendor ID／Device ID）等身份匹配；
-- 设备自己的寄存器、队列和命令接口；
-- 驱动对该接口版本和硬件行为的支持。
-
-一块 2003 年的 PCI 网卡与一块当代 PCIe 网卡可以拥有相似的总线配置模型，却不需要拥有相同的设备接口。因此，旧驱动只有在目标硬件本来就是它所支持的设备或兼容设备时才可能继续工作，不能把总线兼容扩大成设备兼容。
-
-本页对 BAR0 的讨论都建立在“系统已经完成枚举和地址分配”的前提上。B-D.10.2 将回到这个前提，解释配置空间、BDF 和 BAR 怎样形成；B-D.10.3 再解释驱动怎样取得并使用这些资源。
+    > 🔴 `pcimem` 只作受控调试手段。虽然不带数据参数时执行读取，但官方实现仍用 `O_RDWR` 打开资源，并以 `PROT_READ | PROT_WRITE` 建立映射。实际使用前必须核对完整 Domain:BDF、目标 BAR 和平台支持情况，不能在不了解寄存器语义时读写生产设备，更不能用本页虚构的 BDF 直接替换目标机设备。
 
 ---
 
 ## <span class="blue"> 本节总结
 
-一次 Memory Read 不是 CPU 与设备寄存器之间的一条无形直线，而是 Request 和 Completion 两次方向相反的 PCIe 事务。Requester ID／Tag 负责匹配回程，LCRC、ACK／NAK、Replay 和流控负责逐段 Link 的可靠传输，Completion Status 才表示事务本身是否成功。
+一次 Memory Read 不是 CPU 与设备寄存器之间的一条无形直线，而是同一笔 Non-Posted 事务中 Request 和 Completion 两次方向相反的 TLP 传输。VS 位于 NVMe 的 BAR0＋`0x08`，不是 PCIe 配置空间的 `0x08`；`readl()`、`setpci` 和 `pcimem` 因而不能混为同一种访问。
 
-Completion Timeout 只能说明回程没有正常完成，不能单独排除主机软件或锁定 Endpoint。PCI 软件兼容也仅覆盖发现与配置模型，设备驱动仍必须理解目标硬件自己的接口。
+Requester ID／Tag 负责回程路由与请求匹配，LCRC、ACK／NAK、Replay 和流控负责逐段 Link 的可靠传输，Completion Status 才表示事务本身是否成功。Posted Memory Write 不要求 Completion，Non-Posted 读取则必须等结果返回，两者描述的是完成模型，不是可靠性等级。
+
+PCI 保留的是发现与配置模型，不等于旧驱动可以操作任意新硬件；这一边界在 B-D.10.2 的配置空间部分继续说明。
 
 ### 速查表
 
 | 对象 | 本页应记住的含义 |
 |---|---|
-| TLP | 表达 Memory、Configuration、Message 和 Completion 等事务的数据包 |
-| DLLP | 数据链路层自己的控制包，用于 ACK／NAK、流控等 |
-| Requester ID／Tag | 让 Completion 找回原请求，区分并发的未完成事务 |
-| Non-Posted | 必须等待 Completion，例如 Memory Read |
-| Posted | 不要求 Completion，例如 Memory Write，但不等于没有错误 |
-| LCRC／ECRC | 逐段 Link 校验／可选端到端校验，职责不同 |
-| ACK | 只确认这段 Link 接收正确，不表示设备业务成功 |
-| Completion Timeout | 没有按时等到 Completion，原因仍需跨层取证 |
-| 配置兼容 | 前 256 字节保留 PCI 布局，PCIe 配置空间扩展到 4 KB |
-| 驱动兼容 | 仍取决于设备 ID、寄存器和命令接口，不能由总线兼容推出 |
+| 配置空间 `0x08` | Revision ID／Class Code，属于 Type 0 Header |
+| BAR0＋`0x08` | NVMe VS，属于 NVMe 控制器寄存器窗口 |
+| `readl()` | 驱动访问 `__iomem` 的接口，本例产生 Non-Posted Memory Read |
+| TLP／DLLP | 事务层数据包／数据链路层控制包 |
+| Requester ID／Tag | 回程路由与挂起请求匹配，不是永久设备身份 |
+| Non-Posted／Posted | 需要 Completion／不要求 Completion |
+| ACK | 只确认这段 Link 接收正确；`SEQ=5` 后 ACK 字段为 5 |
+| 流控信用 | 表示接收缓冲空间，不代替 ACK 或 Completion |
 
 ### 本节自查
 
-??? details "Q1. 为什么读取 BAR0＋0x08 需要 Request 和 Completion 两笔方向相反的传输？"
+??? details "Q1. 为什么配置空间 `0x08` 与 BAR0＋`0x08` 不是同一个寄存器？"
+    前者位于 PCIe Type 0 Header，保存 Revision ID／Class Code；后者位于 NVMe 控制器的 BAR0 内存窗口，是 NVMe 规范定义的 VS。`setpci ... 08.l` 访问前者，`pcimem .../resource0 0x08 w` 或 `readl()` 访问后者。
+
+??? details "Q2. 为什么读取 BAR0＋`0x08` 需要 Request 和 Completion 两次方向相反的传输？"
     Memory Read 是 Non-Posted 事务。Request 只描述要读哪个地址、读多长，VS 数据仍在 Endpoint 中；Endpoint 必须通过 Completion 把数据和完成状态送回，CPU 的读取才能正常完成。
 
-??? details "Q2. 请求者同时发出多笔 Memory Read 时，RC 怎样知道某个 Completion 属于哪一笔？"
-    Completion 携带原请求的 Requester ID 和 Tag。Requester ID 标识请求者，Tag 区分该请求者的未完成事务，两者共同找回对应的挂起读取。
+??? details "Q3. 正确接收 `SEQ=5` 后，为什么 ACK 字段仍然是 5，而不是下一期望的 6？"
+    接收端内部 `NEXT_RCV_SEQ` 更新为 6，但线上 ACK DLLP 的 `AckNak_SEQ_NUM` 使用 `NEXT_RCV_SEQ-1`，因此本例填 5。它确认截至 5 已正确接收的 TLP，发送端据此清除对应 Replay Buffer 内容。
 
-??? details "Q3. 收到 Endpoint 对 Request TLP 的 ACK，是否已经证明 VS 读取成功？"
-    没有。ACK 只说明这段 Link 正确接收了相应 TLP。VS 读取是否成功还要看 Completion 是否返回，以及 Completion Status 是否为 Successful Completion。
+??? details "Q4. `readl()` 与 `writel(nvmeq->sq_tail, nvmeq->q_db)` 分别对应哪种完成模型？"
+    VS 的 `readl()` 是 Non-Posted Memory Read，需要等待 Completion；门铃 `writel()` 是 Posted Memory Write，不要求 Completion。ACK 是否存在不能改变这个事务层区别。
 
-??? details "Q4. Completion Timeout 为什么不能直接证明是 Endpoint 硬件故障？"
-    它只证明请求者没有按时收到对应 Completion。BAR／Memory Space 配置、地址映射、设备电源状态、链路中断、Root Port 和 Endpoint 都可能参与其中，需要结合配置、链路两端状态和日志继续定位。
-
-??? details "Q5. PCIe 保留 PCI 软件模型，是否意味着旧 PCI 网卡驱动可以直接驱动当代 PCIe 网卡？"
-    不意味着。兼容的是设备发现、配置空间和 BAR 等总线模型。具体驱动仍须匹配设备 ID，并支持目标网卡自己的寄存器、队列和命令接口；只有硬件本身相同或明确兼容时才可能沿用。
-
-继续阅读 B-D.10.2：配置空间、BDF 和 BAR 怎样让系统发现设备并分配这笔 MMIO 访问所需的地址窗口。
+继续阅读：[真实 NVMe 读取与异常定位](B-D.10.1_PCIe基础与物理层_nvme.md)，看一笔新的 4 KB 读取怎样组合命令、DMA、Completion 和中断，以及异常时怎样取证。

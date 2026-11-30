@@ -8,13 +8,13 @@
 
 PCIe（Peripheral Component Interconnect Express）是主机与高速外设之间传输寄存器访问、内存数据和中断消息的点对点串行互连。显卡、采用 NVMe（Non-Volatile Memory Express）协议的固态硬盘（SSD）、网卡和现场可编程门阵列（FPGA）加速卡都可以作为 PCIe 设备接入系统。
 
-本页先把最小系统缩到两个角色：主机侧的**根复合体（Root Complex，RC）**和作为设备的 **NVMe SSD**。RC 代表主机发起访问，SSD 作为端点（Endpoint）响应访问，或主动发起 DMA（Direct Memory Access，设备直接读写主机内存而不需要 CPU 逐笔执行数据搬运）；两者之间的一条 Link 由一条或多条 Lane 组成，每条 Lane 用两对差分线同时收发。数据 Lane 之外，链路还依赖参考时钟和复位等辅助信号。
+本页先把最小系统缩到两个角色：主机侧的**根复合体（Root Complex，RC）**和作为设备的 **NVMe SSD**。
 
-> 本页的贯穿实例是教学构造，不是某块实板的实测记录：主机 RC 与 NVMe SSD 都支持 PCIe Gen4 x4，主板实际连接 4 条 Lane，中间没有 Switch。涉及带宽的数值是按编码规则计算的理论值，不是性能测量结果。
+RC 代表主机发起访问，SSD 作为端点（Endpoint）响应访问，或主动发起 DMA（Direct Memory Access，设备直接读写主机内存而不需要 CPU 逐笔执行数据搬运）；两者之间的一条 Link 由一条或多条 Lane 组成，每条 Lane 用两对差分线同时收发。数据 Lane 之外，链路还依赖参考时钟和复位等辅助信号。
 
 ![Samsung 980 Pro M.2 NVMe SSD 实物，右侧可见 M.2 金手指](images/10.1-nvme-ssd.jpg)
 
-*实物示例：Samsung 980 Pro 是支持 PCIe 4.0 的 M.2 NVMe SSD。它只用于对应本页主实例的设备形态，不是本页实测平台。摄影：D-Kuru／Wikimedia Commons，许可：CC BY-SA 4.0，[来源页](https://commons.wikimedia.org/wiki/File:Samsung_980_PRO_PCIe_4.0_NVMe_SSD_1TB-top_PNr%C2%B00915.jpg) · [许可](https://creativecommons.org/licenses/by-sa/4.0/)。*
+*实物示例：Samsung 980 Pro 是支持 PCIe 4.0 的 M.2 NVMe SSD。它只用于对应本页主实例的设备形态，不是本页实测平台。摄影：D-Kuru／Wikimedia Commons，许可：CC BY-SA 4.0，[来源页](https://commons.wikimedia.org/wiki/File:Samsung_980_PRO_PCIe_4.0_NVMe_SSD_1TB-top_PNr%C2%B00915.jpg){: target="_blank" rel="noopener noreferrer"} · [许可](https://creativecommons.org/licenses/by-sa/4.0/){: target="_blank" rel="noopener noreferrer"}。*
 
 本页回答的问题是：**这条 Gen4 RC—NVMe 链路怎样从上电走到可以传输数据包的 L0（正常传输工作状态）？**
 
@@ -108,8 +108,6 @@ PCIe 的回答分两步，顺序不能颠倒。
 
 Linux 的 `lspci -tv` 可以从软件侧显示这类父子关系。缩进和总线号属于枚举结果，B-D.10.2 会解释它们如何产生；物理图上有一个端口，并不表示操作系统已经完成枚举。
 
-下面按实机输出格式构造一个教学示例，把上图的抽象角色映射到 Linux 对象。设备名直接写为 NVMe SSD，不携带具体厂商信息，也不把这段文字冒充实机证据：
-
 ```text
 +-[0000:60]
    +-01.2-[62]----00.0  NVMe SSD
@@ -156,7 +154,7 @@ Linux 的 `lspci -tv` 可以从软件侧显示这类父子关系。缩进和总�
 
 ![主板上不同长度的 PCIe 插槽实拍](images/10.1-pcie-slots.jpg)
 
-*实物照片帮助识别插槽的机械长度，但不能据此判断实际接线宽度。摄影：Csendesmark，作者已释放为公有领域，[来源与作者信息](https://commons.wikimedia.org/wiki/File:PCI_Express.jpg)。*
+*实物照片帮助识别插槽的机械长度，但不能据此判断实际接线宽度。摄影：Csendesmark，作者已释放为公有领域，[来源与作者信息](https://commons.wikimedia.org/wiki/File:PCI_Express.jpg){: target="_blank" rel="noopener noreferrer"}。*
 
 > ⚠️ 机械兼容与电气宽度是两个独立判断，不能互相替代：
 >
