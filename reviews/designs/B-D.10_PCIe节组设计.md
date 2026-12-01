@@ -446,3 +446,61 @@ B-D.10 面向没有 PCIe 硬件背景的嵌入式 Linux 软件工程师，形成
 - 10.1 三页及 10.2 当前命中的 8 个外部资料／图片许可链接均增加 `target="_blank" rel="noopener noreferrer"`，不再替换当前阅读标签页；未做全站批量修改。
 - 严格构建退出码为 0，`Documentation built in 58.07 seconds`。生成 HTML 已确认 4 个链接含 `data-code-viewer` 和正确行号，8 个外链含新标签页属性，发布源码与缓存一致。
 - 实际桌面点击弹窗和外链行为为 `not_verified（待统一桌面验收）`。本次属于链接级 T0／T1 修改，不刷新验收 JSON；已有记录可在后续统一验收时更新。
+
+
+## 18. 权威图片使用规则与 10.1／10.2 图件留痕（2026-12-01）
+
+### 18.1 本轮规则收敛
+
+用户指出，写作复检不能因许可与图意核验而习惯性退回自绘。经用户确认，`agent.md` §12 第 8 条补充以下现行口径：
+
+- 许可或项目所有者授权明确、图意匹配、代次适用且文字清晰时，优先直接引用或裁取目标 Figure，不无谓自绘；
+- 正文优先展示当前问题所需的 Figure，整页用于证据回查；保留版本、图号、页码、原始链接和许可／授权依据，并检查缩放可读性；
+- 官方图承担标准与来源证据，改绘图承担当前实例的地址、数值和阅读顺序；重复时只保留一方，互补时分别说明读图任务；
+- 公开可下载不等于允许转载。用户提供素材可以登记其授权或确认，但不能把这种确认伪写成来源站点的开源许可。
+
+本次只修改规则真源与本归档，不新增平行方法论文档。纯规则与记录修改不触发站点构建或浏览器回归。
+
+### 18.2 用户手动加入 10.1 的两张社区图片
+
+| 文件 | 当前正文落点与图意 | 使用依据与待补项 |
+|---|---|---|
+| `images/10.1-bdf.png` | 事务页 Domain:BDF 附近；展示 CPU、Host/PCI Bridge、Root Complex、Virtual P2P 和下游 Function 的通用层级关系 | 用户手动加入并确认可直接借鉴。来源记录为开源社区，具体来源页、作者和许可待补。图中 Bus／Device 编号是通用示例，不与本页 `0000:62:00.0` 主实例混同 |
+| `images/10.1-configspace.png` | 事务页 Type 0／Type 1 Header 附近；对照普通 Endpoint 与桥的配置头字段 | 同上。图主要展示传统 256 字节配置头布局，不把它当作完整 4 KB PCIe 配置空间图 |
+
+两张图片均已实际读取，当前正文保留用户引用，本轮未修改或删除图片及正文。当前 `alt` 仍为占位文本 `aa`，来源图注也尚未补齐；这是后续正文级待办，不在本次纯规则与归档修改中顺手处理。
+
+### 18.3 10.2 本轮图解核销
+
+| 核心概念与障碍 | 资料与许可／访问状态 | 采用方式与正文落点 | 必要性 |
+|---|---|---|---|
+| 配置空间区间与 Type 0／1 Header | Linux v6.6 `pci_regs.h` 及已登记配置资料；使用项目现有图 | 保留 `10.2-pcie-config-space.svg`，位于“配置空间把身份、资源和能力放在哪里” | 已落地 |
+| Memory BAR 属性、64 位组合、16 KB 探测与分配 | Linux v6.6 `__pci_read_base()`、`include/linux/ioport.h`、AMD PG213；项目现有图 | 保留 `10.2-pcie-bar-layout.svg`，位于“先读属性，再解释地址” | 已落地 |
+| BDF＋配置偏移怎样经 ECAM 定位目标 Function | AMD PG194 “Enhanced Configuration Access Memory Map”，官方公开阅读；未复制厂商图 | 新增 `10.2-pcie-ecam-mapping.svg`，位于“ECAM 把配置访问变成一次地址访问”；图注区分平台位段与本例 | ★必要，已落地 |
+| `pci_host_bridge`／`pci_bus`／`pci_dev`／`struct resource` 与设备发布时点 | Linux v6.6 `drivers/pci/probe.c`、`drivers/pci/bus.c`；源码事实核验，不使用外部截图 | 新增 `10.2-pcie-linux-objects.svg`，位于“Linux 怎样把扫描变成一棵总线树”；保留折叠完整函数链 | ★必要，已落地 |
+| 主控资源、Root Port Memory Base／Limit、BAR0 与 VS 地址包含关系 | Linux v6.6 `drivers/pci/setup-bus.c`、`setup-res.c`；桥窗口数值为本页教学构造 | 新增 `10.2-pcie-bridge-window.svg`，位于“BAR 还必须落在上游桥的 Memory 窗口内” | ★必要，已落地 |
+| Capability 链、MSI／MSI-X、热插拔和工具输出 | 当前文字、短结构、展开区和命令输出已经承担对应任务 | 不新增图或交互；避免重复指针、线性生命周期和可复制文本输出 | 明确不加 |
+
+三张新图由现有 `tools/generate_pcie_enumeration_figures.py` 生成，预览位于 `reviews/evidence/B-D.10/`。生成后已逐张回读；桥窗口图修正了包含框越界、VS 地址标签和文字溢出。五张正文 SVG 均存在、引用有效且 XML 解析通过。
+
+### 18.4 本轮文字修正与验证边界
+
+- 10.2 导读和总结将旧“上一页读取 VS”改为明确的 10.1 事务页，并回收真实 NVMe 页的 4 KB 操作前提。
+- 配置访问链补充 `bus`、`devfn` 和 `PCI_VENDOR_ID` 的含义。
+- Type 0／1 配置路由表前补充 Secondary／Subordinate 的就地定义和本例 `0x62`。
+- 桥窗口 `0xf4000000～0xf40fffff` 与窗外对照 `0xf5000000` 均标为教学构造，不冒充实机资源分配。
+- 10.2 本轮为 T1 局部增强：已执行最终连续阅读、首次依赖、主线、盲删和跟随复查；`git diff --check` 无内容错误，只有既有 LF／CRLF 提示。
+- 按本轮 T1 范围未执行全站构建、浏览器或窄屏检查，未刷新验收 JSON，未执行 Git 提交。浏览器状态为 `not_verified（待统一桌面验收）`。
+- 用户后续对 10.1 事务页的修改和上述两张图片只登记当前事实，不据此追认旧 AI 教学质量结论；最终仍由项目所有者人工阅读判定。
+
+
+### 18.5 自绘字段图信息密度修正（2026-12-01）
+
+用户指出，早先自绘图过度省略字段且正文防御性说明过多，降低了读图价值。本轮已按该反馈修正：
+
+- `10.1-pcie-memory-read-tlp-headers.svg` 改为完整 3DW 布局。Request 与 Completion 均标出各字段 bit 位宽及头部 12 B；保留 Requester ID、Tag、BE、Address、Completer ID、Completion Status、BCM、Byte Count 和 Lower Address，并明确 Request 无数据、Completion 携带 4 B VS。DW0～DW2 位宽求和均为 32 bit。
+- 内联封装图补齐 `Sequence=2 B`、`LCRC=4 B`、`ECRC=4 B`、`Header=12 B`，以及 Request 数据 0 B／Completion 数据 4 B，不再只给字段名。
+- 图前图后文字直接解释 R、BCM、Fmt／Type、BE、Completer ID 和 Lower Address；许可讨论只留在证据与设计归档，正文图注压缩为布局依据和改绘用途。
+- 新图由 `tools/generate_pcie_tlp_headers.py` 生成，预览已回读；内联 SVG 与外部 SVG 均通过结构检查。
+- 严格构建退出码为 0，`Documentation built in 54.23 seconds`。生成 HTML 已确认新字段、位宽和字节长度存在，发布字段图与源文件哈希一致，且不再含“未提供开放许可”的正文句子。
+- 本轮不追加用户未提供的来源链接，不改变既有图片使用状态；浏览器实际渲染仍为 `not_verified（待统一桌面验收）`，未刷新验收 JSON，未执行 Git 提交。

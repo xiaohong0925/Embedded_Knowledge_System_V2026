@@ -6,9 +6,9 @@
 
 ## <span class="blue"> 本节导读
 
-上一页读取 NVMe 的 VS 寄存器时，有两个前提尚未解释：软件怎样找到这块 SSD，`BAR0＋0x08` 又凭什么对应一个可以访问的地址。本节沿同一条 Gen4 RC—NVMe 链路回到这两个前提，回答：**系统怎样发现这个 Function，并为它分配软件可用的资源？**
+10.1 的事务页读取了 NVMe 的 VS 寄存器，随后真实 NVMe 页又完成了一笔 4 KB 读取；这些操作都有两个共同前提：软件怎样找到这块 SSD，`BAR0＋0x08` 又凭什么对应一个可以访问的地址。本节沿同一条 Gen4 RC—NVMe 链路回到这两个前提，回答：**系统怎样发现这个 Function，并为它分配软件可用的资源？**
 
-主实例继续使用 10.1 的教学拓扑：Root Port 为 `0000:60:01.2`，NVMe Endpoint 为 `0000:62:00.0`。本节进一步作一组**教学构造**，不绑定真实板卡：NVMe 的 Vendor ID／Device ID 为 `0x1234／0x5678`，BAR0 申请 16 KB、64 位、non-prefetchable 内存窗口，最后分到 PCI 域地址 `0x00000000f4000000`。因此，上一页的 VS 读取地址就是 `0xf4000000＋0x08＝0xf4000008`。
+主实例继续使用 10.1 的教学拓扑：Root Port 为 `0000:60:01.2`，NVMe Endpoint 为 `0000:62:00.0`。本节进一步作一组**教学构造**，不绑定真实板卡：NVMe 的 Vendor ID／Device ID 为 `0x1234／0x5678`，BAR0 申请 16 KB、64 位、non-prefetchable 内存窗口，最后分到 PCI 域地址 `0x00000000f4000000`。因此，10.1 的 VS 读取地址就是 `0xf4000000＋0x08＝0xf4000008`。
 
 这些数值用于让每一步都有可核对的输入和输出，不是实机读取结果。文末另用项目保存的实机 `lspci` 记录说明多 Domain 选择和证据边界，两种材料不会混成同一台设备。
 
@@ -46,6 +46,10 @@ Function 3 位：该设备中的功能号
 
 以 AMD PG194 给出的 ECAM 布局为例，地址位段包含 Bus、Device、Function、Extended Register Number 和 Register Number。具体窗口基地址、Domain 与主桥的对应关系及主控细节仍以目标 SoC 手册为准，不能把这个例子直接当成所有平台的固定物理地址。
 
+下图按“软件输入→主控与 RC→目标 Function”阅读。左侧是 BDF 和配置偏移，中间是主控配置窗口及 Root Port 路由，右侧才是目标 Function 的配置空间；回程由 Completion 把身份值带回。它把配置窗口位置与 BAR 地址分开，不要求读者凭函数名空想空间关系。
+
+![ECAM 将 Domain:BDF 和配置偏移定位到目标 Function，并经 Completion 返回身份值](svg/10.2-pcie-ecam-mapping.svg)
+
 对主实例执行一次 Vendor ID／Device ID 读取，完整路径是：
 
 ```text
@@ -57,9 +61,9 @@ PCI Core 调用 pci_bus_read_config_dword(bus, devfn, PCI_VENDOR_ID, ...)
 → RC 把状态和 0x56781234 交回 PCI Core
 ```
 
-这里的 `0x56781234` 是一个 32 位配置 DWORD（Double Word，4 字节）的组合值：低 16 位是 Vendor ID `0x1234`，高 16 位是 Device ID `0x5678`。配置读与上一页的 Memory Read 都返回 Completion，但目标分别是配置空间和 BAR 内存窗口，不能混成同一笔 VS 读取。
+这条链中的 `bus` 表示当前总线对象，`devfn` 是把 Device 和 Function 打包后的参数，`PCI_VENDOR_ID` 则给出配置偏移 `0x00`；`pci_bus` 对象在下一节展开。`0x56781234` 是一个 32 位配置 DWORD（Double Word，4 字节）的组合值：低 16 位是 Vendor ID `0x1234`，高 16 位是 Device ID `0x5678`。配置读与 10.1 事务页的 Memory Read 都返回 Completion，但目标分别是配置空间和 BAR 内存窗口，不能混成同一笔 VS 读取。
 
-配置请求还分 Type 0 和 Type 1。它们描述**事务怎样向下游路由**，与后面的 Type 0／1 Header 布局不是同一个分类：
+配置请求还分 Type 0 和 Type 1。它们描述**事务怎样向下游路由**，与后面的 Type 0／1 Header 布局不是同一个分类。桥配置中的 Secondary Bus Number 是直接下游总线号，Subordinate Bus Number 是该桥整个下游子树中的最大总线号；本例没有更深总线，因此两者最终都是 `0x62`。
 
 | 当前判断 | 桥的动作 |
 |---|---|
@@ -101,6 +105,12 @@ PCI Core 调用 pci_bus_read_config_dword(bus, devfn, PCI_VENDOR_ID, ...)
 3. 整棵总线树扫描和资源处理后，`pci_bus_add_devices()` 创建 PCI 相关 sysfs 文件，并调用 `device_attach()` 尝试匹配驱动。
 
 不同主控的调用入口和固件分工可以不同，但“加入通用设备模型”和“允许驱动匹配”仍是两个不同时点。
+
+读下图时先看左侧对象关系：主桥提供根总线，Root Port 引出下游总线，NVMe 对应 `pci_dev` 和 BAR 资源记录。再看右侧三个时点，注意 `match_driver=false` 位于加入设备模型阶段，只有资源处理后的发布阶段才调用 `device_attach()`。
+
+![Linux 扫描中的 pci_host_bridge、pci_bus、pci_dev、struct resource 关系及设备发布的三个时点](svg/10.2-pcie-linux-objects.svg)
+
+这张图把对象关系和时间顺序放在一起，但文字中的职责定义仍是完整依据；完整函数名链继续保留在下面的展开区回查。
 
 ??? details "源码路径回查：从 pci_host_probe() 到设备发布"
 
@@ -279,6 +289,12 @@ VS 地址＝窗口起点＋0x08＝0xf4000008
 Type 1 Header 的 Primary／Secondary／Subordinate 解决配置事务的下游范围。设备真正使用 BAR 后，桥还要凭 Memory Base／Limit 和可预取 Memory Base／Limit 等窗口判断：某个 Memory 请求是否位于自己的下游。
 
 因此，分配 NVMe BAR0 时不能只保证“这个数没有和另一块卡重复”，还要保证它落在上游桥已覆盖的窗口内。Linux 的 `drivers/pci/setup-bus.c` 负责汇总和分配桥窗口，`drivers/pci/setup-res.c` 再把具体资源转换成 PCI 域地址并写回 BAR。桥窗口和 BAR 是同一笔资源分配的两个层次，不是两份互不相干的地址表。
+
+下图从外向内读：主控先提供可用资源，Root Port 的 Memory Base／Limit 再限定下游范围，BAR0 必须完整落在其中，VS 才是该窗口内的一个具体地址。为便于核对，本例把桥窗口构造为 `0xf4000000～0xf40fffff`；这个数值同样是教学假设，不是实机分配结果。
+
+![主控资源、Root Port Memory 窗口、NVMe BAR0 与 VS 地址的包含关系](svg/10.2-pcie-bridge-window.svg)
+
+图中 `0xf4000008` 能依次通过桥窗口和 BAR0 检查；`0xf5000000` 虽落在图示主控资源范围内，却不在该 Root Port 的下游窗口内，因此该桥不应转发。它只能说明包含判断失败，不能单独证明实际系统的唯一故障原因。
 
 若资源窗口不足、对齐不满足或桥窗口无法覆盖请求，Linux 会把资源标为未分配并记录错误；`pci_enable_resources()` 遇到未分配或未认领的 BAR 会返回 `-EINVAL`，而不是把失败隐藏成一次正常的 MMIO 读取。此时应检查主控窗口、桥窗口和资源冲突日志，不能反复改写 BAR 直到“看起来有地址”。
 
@@ -461,7 +477,7 @@ f4000004
 
 枚举把一条已经训练的链路变成软件可以管理的总线树：Domain:BDF 选中 Function，ECAM 或平台等效机制发起配置访问，桥按总线范围转发，Linux 递归建立 `pci_bus`、`pci_dev` 和资源记录。配置事务类型与 Header 类型必须分开理解，全 1 返回也只能作为访问异常或无响应的证据之一。
 
-BAR 的关键不是背“写全 1”口诀，而是沿同一寄存器看清两次角色变化：探测时读回地址掩码，分配后写入对齐的窗口起点。主实例由 16 KB 掩码得到 `0xf4000000～0xf4003fff`，上一页的 VS 读取因此落在 `0xf4000008`。BAR 原始值、CPU 资源地址和映射后的虚拟地址仍需分别处理。
+BAR 的关键不是背“写全 1”口诀，而是沿同一寄存器看清两次角色变化：探测时读回地址掩码，分配后写入对齐的窗口起点。主实例由 16 KB 掩码得到 `0xf4000000～0xf4003fff`，10.1 的 VS 读取因此落在 `0xf4000008`。BAR 原始值、CPU 资源地址和映射后的虚拟地址仍需分别处理。
 
 工具验证要分清来源：`lspci` 同时混合配置字段、ID 数据库和操作系统信息，sysfs `resource` 展示内核资源树，`setpci` 读取指定偏移。三者可以互相印证，却都不能单独证明 DMA、NVMe 读写或链路长期稳定。
 

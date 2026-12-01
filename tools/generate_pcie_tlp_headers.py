@@ -1,74 +1,67 @@
-from pathlib import Path
-from html import escape
+from generate_pcie_enumeration_figures import Drawing
 
-OUT = Path(__file__).resolve().parents[1] / "docs" / "B. 总线协议" / "D. 专用网络总线" / "svg" / "10.1-pcie-memory-read-tlp-headers.svg"
 
-parts = [
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    '<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="680" viewBox="0 0 1100 680">',
-    '<title>32 位 Memory Read Request 与 Completion with Data 的 TLP 头部字段对照</title>',
-    '<style>',
-    'text { font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; }',
-    '.fg { stroke: #24292f; } .txt { fill: #24292f; } .muted { fill: #57606a; }',
-    '.box { fill: #f6f8fa; } .common { fill: #eef4ff; } .match { fill: #fff1d6; } .data { fill: #e8f5e9; }',
-    '@media (prefers-color-scheme: dark) {',
-    '  .fg { stroke: #d0d7de; } .txt { fill: #d0d7de; } .muted { fill: #9aa7b4; }',
-    '  .box { fill: #161b22; } .common { fill: #17233b; } .match { fill: #3c2f16; } .data { fill: #173324; }',
-    '}',
-    '</style>',
-]
-
-def text(x, y, value, size=14, cls="txt", anchor="middle", weight="normal"):
-    parts.append(f'<text class="{cls}" x="{x}" y="{y}" text-anchor="{anchor}" font-size="{size}" font-weight="{weight}">{escape(value)}</text>')
-
-def rect(x, y, w, h, cls="box", rx=0):
-    fills = {"box": "#f6f8fa", "common": "#eef4ff", "match": "#fff1d6", "data": "#e8f5e9"}
-    parts.append(f'<rect class="fg {cls}" x="{x}" y="{y}" width="{w}" height="{h}" rx="{rx}" fill="{fills[cls]}" stroke-width="1.4"/>')
-
-def row(x, y, dw, segments, height=62):
-    text(x - 18, y + 37, dw, 13, "muted", "end")
-    total = sum(segment[1] for segment in segments)
+def field_row(d, x, y, dw, fields, height=92):
+    d.text(x - 18, y + height // 2 + 6, dw, 16, "end", True)
+    total = sum(weight for _, weight, _ in fields)
     cursor = x
-    for label, share, cls in segments:
-        width = 430 * share / total
-        rect(cursor, y, width, height, cls)
+    for label, weight, shaded in fields:
+        width = 660 * weight / total
+        d.rect(cursor, y, width, height, shaded=shaded, width=1)
         lines = label.split("\n")
-        if len(lines) == 1:
-            text(cursor + width / 2, y + 37, lines[0], 13)
-        else:
-            text(cursor + width / 2, y + 27, lines[0], 13)
-            text(cursor + width / 2, y + 47, lines[1], 12, "muted")
+        for i, line in enumerate(lines):
+            d.text(cursor + width / 2, y + 27 + i * 28, line, 14 if i == 0 else 12, "middle", i == 0)
         cursor += width
 
-text(550, 40, "一次 32 位 Memory Read：Request 与 Completion 的字段对应", 21, weight="bold")
-text(550, 68, "每个 DW（Double Word）为 4 字节；图中只展开本例所需字段", 13, "muted")
 
-for x, title, subtitle in [
-    (30, "Memory Read Request", "RC → NVMe Endpoint"),
-    (560, "Completion with Data", "NVMe Endpoint → RC"),
-]:
-    rect(x, 94, 510, 494, "box", 8)
-    text(x + 255, 130, title, 18, weight="bold")
-    text(x + 255, 156, subtitle, 13, "muted")
+def build():
+    d = Drawing(1500, 900)
+    d.text(750, 42, "32 位地址的 Memory Read Request 与 Completion with Data", 28, "middle", True)
+    d.text(750, 77, "完整 3DW 头部：字段名下方标 bit 位宽；每个 DW＝4 字节，像素宽度不按 bit 比例", 18, "middle")
 
-row(85, 184, "DW0", [("Fmt／Type\n3DW、无数据", 0.58, "common"), ("Length＝1 DW", 0.42, "common")])
-row(85, 254, "DW1", [("Requester ID", 0.46, "match"), ("Tag", 0.24, "match"), ("Last BE／First BE", 0.30, "box")])
-row(85, 324, "DW2", [("Address[31:2]／00\n线上地址＝BAR0 窗口基址＋0x08", 1, "common")])
-row(85, 410, "Data", [("无数据载荷\nVS 仍在 Endpoint 中", 1, "box")])
-text(285, 518, "请求只说明“读哪里、读多少、回程找谁”", 13, "muted")
+    for x, title, subtitle in [
+        (30, "Memory Read Request", "RC → NVMe Endpoint；3DW＝12 B，无数据"),
+        (760, "Completion with Data", "NVMe Endpoint → RC；3DW＝12 B，数据＝4 B"),
+    ]:
+        d.rect(x, 110, 710, 680, shaded=False)
+        d.text(x + 355, 145, title, 22, "middle", True)
+        d.text(x + 355, 177, subtitle, 16, "middle")
 
-row(615, 184, "DW0", [("Fmt／Type\n3DW、有数据", 0.58, "common"), ("Length＝1 DW", 0.42, "common")])
-row(615, 254, "DW1", [("Completer ID", 0.40, "box"), ("Completion Status\nSuccessful", 0.31, "common"), ("Byte Count＝4", 0.29, "common")])
-row(615, 324, "DW2", [("Requester ID", 0.46, "match"), ("Tag", 0.24, "match"), ("Lower Address", 0.30, "box")])
-row(615, 410, "Data", [("0x00010400\nVS，4 字节", 1, "data")])
-text(815, 518, "完成包带回状态、匹配信息和 VS 数据", 13, "muted")
+    common = [
+        ("Fmt\n3 bit", 0.8, True), ("Type\n5 bit", 0.8, True),
+        ("TC\n3 bit", 0.65, False), ("R\n5 bit", 0.65, False),
+        ("TD\n1 bit", 0.45, False), ("EP\n1 bit", 0.45, False),
+        ("Attr\n2 bit", 0.55, False), ("R\n2 bit", 0.55, False),
+        ("Length\n10 bit＝1", 1.25, True),
+    ]
+    field_row(d, 55, 210, "DW0", common, 100)
+    field_row(d, 785, 210, "DW0", common, 100)
 
-parts.append('<path class="fg" d="M 405 610 L 695 610" fill="none" stroke-width="1.5"/>')
-parts.append('<polygon class="txt" points="695,610 683,604 683,616"/>')
-parts.append('<polygon class="txt" points="405,610 417,604 417,616"/>')
-text(550, 603, "Requester ID／Tag 相同", 14, weight="bold")
-text(550, 643, "Request 没有 VS 数据；Completion 才携带 4 字节结果", 14, "muted")
-parts.append('</svg>')
+    field_row(d, 55, 330, "DW1", [
+        ("Requester ID\n16 bit", 2.0, True), ("Tag\n8 bit", 1.0, True),
+        ("Last BE\n4 bit", 0.8, False), ("First BE\n4 bit", 0.8, False),
+    ])
+    field_row(d, 55, 450, "DW2", [("Address[31:2]\n30 bit", 4.0, True), ("00\n2 bit", 0.55, False)])
+    field_row(d, 55, 570, "Data", [("无数据载荷\nVS 仍在 Endpoint 中", 1.0, False)], 92)
 
-OUT.write_text("\n".join(parts) + "\n", encoding="utf-8")
-print(OUT)
+    field_row(d, 785, 330, "DW1", [
+        ("Completer ID\n16 bit", 2.0, False),
+        ("Cpl Status\n3 bit＝000", 1.2, True),
+        ("BCM\n1 bit＝0", 0.65, False),
+        ("Byte Count\n12 bit＝4", 1.2, True),
+    ])
+    field_row(d, 785, 450, "DW2", [
+        ("Requester ID\n16 bit", 2.0, True), ("Tag\n8 bit", 1.0, True),
+        ("R\n1 bit", 0.5, False), ("Lower Address\n7 bit", 1.0, False),
+    ])
+    field_row(d, 785, 570, "Data", [("0x00010400\n4 字节 VS", 1.0, True)], 92)
+
+    d.text(375, 730, "请求：地址＋长度＋回程匹配信息", 17, "middle", True)
+    d.text(1115, 730, "完成：状态＋匹配信息＋4 字节结果", 17, "middle", True)
+    d.text(750, 805, "R＝保留位。First BE／Last BE 分别标记首末 DW 的有效字节；BCM 在本例为 0。", 17, "middle")
+    d.text(750, 845, "依据：AMD WP350 v1.2 第 4 页 Figure 3、AMD PG213 Completion 字段说明；本图是字段布局改绘，不是抓包。", 16, "middle")
+    d.save("10.1-pcie-memory-read-tlp-headers")
+
+
+if __name__ == "__main__":
+    build()

@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 680" style="max-width:1200px;width:100%">
+<title>10.2-pcie-ecam-mapping</title>
+<text x="600" y="42" font-size="28" fill="currentColor" font-weight="700" text-anchor="middle">ECAM：BDF＋配置偏移怎样定位一个 Function</text>
+<text x="600" y="76" font-size="18" fill="currentColor" font-weight="400" text-anchor="middle">配置窗口位置与 BAR 地址是两件事；本图只跟随一次 Vendor ID／Device ID 读取</text>
+<rect x="45" y="115" width="300" height="420" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="2"/>
+<text x="195" y="150" font-size="23" fill="currentColor" font-weight="700" text-anchor="middle">软件输入</text>
+<rect x="70" y="185" width="250" height="44" rx="5" fill="none" stroke="currentColor" stroke-width="1"/>
+<text x="195" y="213" font-size="18" fill="currentColor" font-weight="400" text-anchor="middle">Domain＝0000</text>
+<rect x="70" y="243" width="250" height="44" rx="5" fill="none" stroke="currentColor" stroke-width="1"/>
+<text x="195" y="271" font-size="18" fill="currentColor" font-weight="400" text-anchor="middle">Bus＝0x62</text>
+<rect x="70" y="301" width="250" height="44" rx="5" fill="none" stroke="currentColor" stroke-width="1"/>
+<text x="195" y="329" font-size="18" fill="currentColor" font-weight="400" text-anchor="middle">Device＝0x00</text>
+<rect x="70" y="359" width="250" height="44" rx="5" fill="none" stroke="currentColor" stroke-width="1"/>
+<text x="195" y="387" font-size="18" fill="currentColor" font-weight="400" text-anchor="middle">Function＝0x0</text>
+<rect x="70" y="417" width="250" height="44" rx="5" fill="none" stroke="currentColor" stroke-width="1"/>
+<text x="195" y="445" font-size="18" fill="currentColor" font-weight="400" text-anchor="middle">配置偏移＝0x00</text>
+<text x="195" y="500" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">devfn 打包 Device／Function</text>
+<rect x="450" y="115" width="300" height="420" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="2"/>
+<text x="600" y="150" font-size="23" fill="currentColor" font-weight="700" text-anchor="middle">主控与 RC</text>
+<text x="600" y="196" font-size="17" fill="currentColor" font-weight="400" text-anchor="middle">pci_bus_read_config_dword()</text>
+<text x="600" y="230" font-size="17" fill="currentColor" font-weight="400" text-anchor="middle">按主控提供的操作进入配置窗口</text>
+<rect x="480" y="270" width="240" height="105" rx="5" fill="none" stroke="currentColor" stroke-width="1"/>
+<text x="600" y="305" font-size="19" fill="currentColor" font-weight="700" text-anchor="middle">ECAM 或平台等效接口</text>
+<text x="600" y="338" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">基址与位段布局由平台确定</text>
+<text x="600" y="421" font-size="19" fill="currentColor" font-weight="700" text-anchor="middle">RC → Root Port 60:01.2</text>
+<text x="600" y="459" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">按 Secondary／Subordinate 路由</text>
+<rect x="855" y="115" width="300" height="420" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="2"/>
+<text x="1005" y="150" font-size="23" fill="currentColor" font-weight="700" text-anchor="middle">目标 Function</text>
+<text x="1005" y="197" font-size="22" fill="currentColor" font-weight="700" text-anchor="middle">NVMe 62:00.0</text>
+<rect x="885" y="235" width="240" height="130" rx="5" fill="none" stroke="currentColor" stroke-width="1"/>
+<text x="1005" y="270" font-size="19" fill="currentColor" font-weight="700" text-anchor="middle">配置空间偏移 0x00</text>
+<text x="1005" y="304" font-size="18" fill="currentColor" font-weight="400" text-anchor="middle">Vendor ID＝0x1234</text>
+<text x="1005" y="335" font-size="18" fill="currentColor" font-weight="400" text-anchor="middle">Device ID＝0x5678</text>
+<text x="1005" y="411" font-size="19" fill="currentColor" font-weight="700" text-anchor="middle">Completion 返回</text>
+<text x="1005" y="455" font-size="25" fill="currentColor" font-weight="700" text-anchor="middle">0x56781234</text>
+<text x="395" y="323" font-size="34" fill="currentColor" font-weight="700" text-anchor="middle">→</text>
+<text x="805" y="323" font-size="34" fill="currentColor" font-weight="700" text-anchor="middle">→</text>
+<text x="600" y="575" font-size="19" fill="currentColor" font-weight="400" text-anchor="middle">偏移从目标 Function 的配置空间起算；ECAM 窗口偏移是主控定位输入，二者不要混称。</text>
+<text x="600" y="622" font-size="17" fill="currentColor" font-weight="400" text-anchor="middle">依据：AMD PG194 ECAM 说明与 Linux v6.6 配置访问接口；当前设备与返回值均为教学构造。</text>
+</svg>

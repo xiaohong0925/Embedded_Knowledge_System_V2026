@@ -12,7 +12,10 @@
 
 主实例继续使用教学构造，不绑定真实板卡：NVMe Endpoint 为 `0000:62:00.0`，BAR0 是 16 KB、64 位、non-prefetchable 内存窗口，已分到 PCI 域地址 `0x00000000f4000000`；控制器报告 NVMe 1.4。枚举和 BAR 映射已经完成，分配过程归 B-D.10.2。地址和返回值用于演示，不是实测结果。
 
-`0000:62:00.0` 用 Domain:BDF（Domain:Bus.Device.Function）定位一个 Function。Function 是拥有独立配置空间和驱动绑定关系的功能单元，BDF 分别给出总线、设备和功能号。PCI 域地址由 RC 和沿途桥用于路由 Memory 请求，不必然等于 CPU 物理地址；`non-prefetchable` 表示不应以预取方式访问这个寄存器窗口，避免预取引入寄存器副作用，详细属性位归 B-D.10.2。
+![aa](images/10.1-bdf.png)
+
+`0000:62:00.0` 用 Domain:BDF（Domain:Bus.Device.Function）定位一个 Function。Function 是拥有独立配置空间和驱动绑定关系的功能单元，BDF 分别给出总线、设备和功能号。<br>
+PCI 域地址由 RC 和沿途桥用于路由 Memory 请求，不必然等于 CPU 物理地址；`non-prefetchable` 表示不应以预取方式访问这个寄存器窗口，避免预取引入寄存器副作用，详细属性位归 B-D.10.2。
 
 本节覆盖：配置空间与 BAR 窗口的区别、`readl()` 的软件起点、PCIe 三层分工、Memory Read 与 Completion 的完整往返、请求字段、链路校验与重传，以及 Posted 与 Non-Posted 的完成模型。
 
@@ -29,18 +32,25 @@
 
 ![配置空间与 NVMe BAR0 窗口中同名偏移的区别](svg/10.1-pcie-address-spaces.svg)
 
-图中左侧的 BAR0 槽位只负责描述窗口，右侧才是窗口内部的寄存器。窗口起点的 CAP（Controller Capabilities，控制器能力）描述控制器能力，VS 则报告控制器支持的 NVMe 规范版本，本页只展开 VS。Type 0 Header 是 Endpoint 等普通 Function 使用的配置头布局，Type 1 Header 是 Root Port 或 Switch 端口等桥使用的布局；完整 Header、BAR 大小探测和地址分配不在本页重复，分别见 B-D.10.2 的配置空间图和 BAR 图。
+图中左侧的 BAR0 槽位只负责描述窗口，右侧才是窗口内部的寄存器。<br>
+窗口起点的 CAP（Controller Capabilities，控制器能力）描述控制器能力，VS 则报告控制器支持的 NVMe 规范版本，本页只展开 VS。
+
+![aa](images/10.1-configspace.png)
+
+Type 0 Header 是 Endpoint 等普通 Function 使用的配置头布局，Type 1 Header 是 Root Port 或 Switch 端口等桥使用的布局。
 
 ### 驱动里的同一个动作
 
-Linux v6.6 的 NVMe 驱动在 `nvme_pci_configure_admin_queue()` 中直接读取 VS。下面是 [`drivers/nvme/host/pci.c:1726-1727`](code/B-D.10.1/kernel-v6.6/drivers/nvme/host/pci.c){: data-code-viewer="true" data-code-title="pci.c" data-code-path="Linux v6.6 · drivers/nvme/host/pci.c" data-code-lines="1726-1727"} 的真实节选：
+Linux v6.6 的 NVMe 驱动在 `nvme_pci_configure_admin_queue()` 中直接读取 VS。<br>
+下面是 [`drivers/nvme/host/pci.c:1726-1727`](code/B-D.10.1/kernel-v6.6/drivers/nvme/host/pci.c){: data-code-viewer="true" data-code-title="pci.c" data-code-path="Linux v6.6 · drivers/nvme/host/pci.c" data-code-lines="1726-1727"} 的真实节选：
 
 ```c
 dev->subsystem = readl(dev->bar + NVME_REG_VS) >= NVME_VS(1, 1, 0) ?
                          NVME_CAP_NSSRC(dev->ctrl.cap) : 0;
 ```
 
-`dev->bar` 是驱动已经建立的 BAR0 映射起点，`NVME_REG_VS` 在 `include/linux/nvme.h` 中定义为 `0x0008`。因此，`readl(dev->bar + NVME_REG_VS)` 与后文“验证回查”中的 `pcimem .../resource0 0x08 w` 描述的是同一个目标：BAR0 内部偏移 `0x08` 的 32 位 NVMe 版本寄存器。`NVME_VS(1, 1, 0)` 组合出用于比较的版本号，`NVME_CAP_NSSRC(...)` 检查另一项控制器能力；当前只需跟踪 `readl()` 如何取得 VS，不必展开这项能力。
+`dev->bar` 是驱动已经建立的 BAR0 映射起点，`NVME_REG_VS` 在 `include/linux/nvme.h` 中定义为 `0x0008`。<br>
+因此，`readl(dev->bar + NVME_REG_VS)` 与后文“验证回查”中的 `pcimem .../resource0 0x08 w` 描述的是同一个目标：BAR0 内部偏移 `0x08` 的 32 位 NVMe 版本寄存器。`NVME_VS(1, 1, 0)` 组合出用于比较的版本号，`NVME_CAP_NSSRC(...)` 检查另一项控制器能力。
 
 > BAR（Base Address Register，基址寄存器）：配置空间中描述设备地址窗口的寄存器。BAR 原始值、CPU 侧资源地址和映射后的内核虚拟地址不是同一个对象；驱动应使用 PCI 资源接口和合适的映射接口，不把 BAR 原始值直接当成虚拟地址。
 
@@ -52,7 +62,8 @@ dev->subsystem = readl(dev->bar + NVME_REG_VS) >= NVME_VS(1, 1, 0) ?
 
 ## <span class="blue"> 先建立三层分工，再跟随同一个包
 
-上一节只说明软件要读 BAR0＋`0x08`，还没有说明这个请求怎样到达设备。PCIe 把这件事拆给三层，各层回答的问题不同：
+上一节只说明软件要读 BAR0＋`0x08`，还没有说明这个请求怎样到达设备。<br>
+PCIe 把这件事拆给三层，各层回答的问题不同：
 
 | 层 | 在本笔 VS 读取中回答的问题 | 对应对象 |
 |---|---|---|
@@ -62,13 +73,17 @@ dev->subsystem = readl(dev->bar + NVME_REG_VS) >= NVME_VS(1, 1, 0) ?
 
 > TLP（Transaction Layer Packet，事务层数据包）：PCIe 表达内存读写、配置读写、消息和 Completion 等事务的基本数据包。头部描述事务类型、地址、长度和路由所需信息，某些 TLP 还携带数据载荷。
 
-三层不是三个可以任意调换顺序的名词。发送侧先由事务层形成 TLP，再由数据链路层添加逐跳传输信息，最后由物理层发送；接收侧按相反顺序还原。下面仍沿同一个 VS 读取，不更换地址、设备或返回值。
+三层不是三个可以任意调换顺序的名词。<br>
+发送侧先由事务层形成 TLP，再由数据链路层添加逐跳传输信息，最后由物理层发送；接收侧按相反顺序还原。
+
+下面仍沿同一个 VS 读取，不更换地址、设备或返回值。
 
 ---
 
 ## <span class="blue"> 先给全路：一次 VS 读取怎样返回 0x00010400
 
-交互图从真实 `readl()` 开始，逐步展开地址、Request、链路封装、Endpoint 和 Completion。使用“下一步”可以停在某一层核对，播放只用于串联状态，不代替后面的文字推演。
+交互图从真实 `readl()` 开始，逐步展开地址、Request、链路封装、Endpoint 和 Completion。<br>
+使用“下一步”可以停在某一层核对，播放只用于串联状态，不代替后面的文字推演。
 
 <div class="interactive-demo">
   <iframe
@@ -79,7 +94,8 @@ dev->subsystem = readl(dev->bar + NVME_REG_VS) >= NVME_VS(1, 1, 0) ?
   ></iframe>
 </div>
 
-静态路径先压缩成两次方向相反的传输。RC 与 Endpoint 之间的每一段都经过事务层、数据链路层和物理层，不是绕过这些层次的一对一直接连接。
+静态路径先压缩成两次方向相反的传输。<br>
+RC 与 Endpoint 之间的每一段都经过事务层、数据链路层和物理层，不是绕过这些层次的一对一直接连接。
 
 ```mermaid
 sequenceDiagram
@@ -97,7 +113,8 @@ sequenceDiagram
     RC-->>CPU: MMIO 读完成，得到 0x00010400
 ```
 
-缺少第二段，CPU 的这次读取就不能正常完成。链路层的接收确认只针对这段 Link，Completion 才完成这笔 Non-Posted 事务，两者不能互相替代。
+缺少第二段，CPU 的这次读取就不能正常完成。<br>
+链路层的接收确认只针对这段 Link，Completion 才完成这笔 Non-Posted 事务，两者不能互相替代。
 
 ### 1. CPU 发起 MMIO 读
 
@@ -119,7 +136,9 @@ Memory Read Request 不携带 VS 数据，因为数据尚且在设备中。它�
 2. Completion 按 Requester ID 沿回程找到原请求者；
 3. 请求者再用 Tag 找到本地挂起的那笔读取。
 
-本例 RC 与 NVMe 直连，没有 Switch 逐跳选择；经过桥或 Switch 时所需的地址窗口和总线范围归 B-D.10.2。Tag 也不是设备的永久身份：RC 发出请求前登记挂起状态并分配 Tag；收齐 Completion，或请求因超时等原因终止后，清除挂起状态并按实现规则回收 Tag。原请求尚未终止时，不能把同一 Tag 再分给另一笔请求。
+本例 RC 与 NVMe 直连，没有 Switch 逐跳选择；经过桥或 Switch 时所需的地址窗口和总线范围归 B-D.10.2。
+
+Tag 也不是设备的永久身份：RC 发出请求前登记挂起状态并分配 Tag；收齐 Completion，或请求因超时等原因终止后，清除挂起状态并按实现规则回收 Tag。原请求尚未终止时，不能把同一 Tag 再分给另一笔请求。
 
 ### 3. 数据链路层完成这一段 Link 的正常交接
 
@@ -168,7 +187,7 @@ readl(dev->bar + NVME_REG_VS)
 → CPU 得到 0x00010400
 ```
 
-真实驱动最直接的软件观察点是这次 MMIO 读取的返回值，具体驱动访问归 B-D.10.3；普通 `lspci` 主要呈现配置空间和能力状态，不能证明本例线上 Request／Completion 的细节。需要观察线上 TLP 时应使用 PCIe 协议分析仪；本页的 Gen4 RC—NVMe 实例、图示和 VS 返回值均为教学模型，不是抓包或实机输出。
+真实驱动最直接的软件观察点是这次 MMIO 读取的返回值，具体驱动访问归 B-D.10.3；普通 `lspci` 主要呈现配置空间和能力状态，不能证明本例线上 Request／Completion 的细节。<br>
 
 ---
 
@@ -176,44 +195,52 @@ readl(dev->bar + NVME_REG_VS)
 
 ### Request 与 Completion 的字段怎样配合
 
-下图把 Request 和 Completion 展开到 DW（Double Word，双字，4 字节）级。BAR0 的 64 位属性描述窗口可表达的地址范围，并不要求每笔请求都使用 4DW 头；本例实际目标地址 `0xf4000008` 仍在 32 位地址范围内，因此 Request 使用 3DW 头。“32 位读取”指数据宽度，“32 位地址”指地址格式，两者也不是同一个概念。
+下图把 Request 和 Completion 展开到 DW（Double Word，双字，4 字节）级。<br>
+BAR0 的 64 位属性描述窗口可表达的地址范围，并不要求每笔请求都使用 4DW 头；本例实际目标地址 `0xf4000008` 仍在 32 位地址范围内，因此 Request 使用 3DW 头。
+
+> “32 位读取”指数据宽度，“32 位地址”指地址格式，两者也不是同一个概念。
 
 ![32 位地址的 Memory Read Request 与 Completion with Data 头部字段对照，Requester ID 和 Tag 用于匹配](svg/10.1-pcie-memory-read-tlp-headers.svg)
 
-读图时先看左侧 Request：DW1 的 Requester ID／Tag 给回程匹配使用，DW2 给出目标地址，后面没有数据。再看右侧 Completion with Data：Completion Status 表示事务结果，Requester ID／Tag 与原请求一致，3DW 头之后才是 4 字节 VS 数据。图中省略了本例不需要展开的保留位和属性字段。
+读图时先看两侧头部的总长度都是 12 B。左侧 Request 的 DW1 提供 Requester ID／Tag，DW2 提供目标地址，后面没有数据；右侧 Completion 的 DW1 给出 Completer ID、Completion Status 和 Byte Count，DW2 复制原请求的 Requester ID／Tag，最后才是 4 字节 VS 数据。R 表示保留位，字段下方的数字是位宽。
 
-其余标签作最小识别即可：**Fmt／Type** 共同决定包类型、头部长度以及是否带数据；**First BE／Last BE** 标记首末 DW 中哪些字节有效；**Completer ID** 标识返回 Completion 的设备；**Lower Address** 记录返回数据起始地址的低位，不承担 Requester ID／Tag 的匹配职责。
+**Fmt／Type** 共同决定包类型、头部长度以及是否带数据；**First BE／Last BE** 标记首末 DW 中哪些字节有效；**Completer ID** 标识返回 Completion 的设备；**BCM** 是 Byte Count Modified，本例为 0；**Lower Address** 记录返回数据起始地址的低位，不承担 Requester ID／Tag 的匹配职责。
 
-*权威原图定位：AMD《Understanding Performance of PCI Express Systems》WP350 v1.2，第 4 页 Figure 3“Memory Request Header Format”及 Figure 4“ACK 示例”；[官方 PDF](https://docs.amd.com/api/khub/documents/4uw~7uS2eK5x7lKbNdxWlw/content){: target="_blank" rel="noopener noreferrer"}。当前字段图依据已核验布局改绘，Completion 另经 [AMD PG213](https://docs.amd.com/r/en-US/pg213-pcie4-ultrascale-plus/Requester-Completion-Descriptor-Format){: target="_blank" rel="noopener noreferrer"} 核对，不是协议分析仪抓包。官方 PDF 未提供本文可直接复制整页的开放许可，因此正文不复制该页截图。*
+*布局依据：AMD WP350 v1.2 第 4 页 Figure 3；Completion 字段另经 [AMD PG213](https://docs.amd.com/r/en-US/pg213-pcie4-ultrascale-plus/Requester-Completion-Descriptor-Format){: target="_blank" rel="noopener noreferrer"} 核对。改绘图用于本例，不是抓包。*
 
-再看封装层次：上面的字段图只展开事务层组装的 TLP，下图展开同一份内容在一段 Link 上被数据链路层封装后的样子。Sequence 是发送侧为 TLP 添加的链路序号，LCRC 是检查这段 Link 传输是否损坏的链路循环冗余校验，ECRC 则是可选的端到端校验。
+再看封装层次：上面的字段图只展开事务层组装的 TLP，下图展开同一份内容在一段 Link 上被数据链路层封装后的样子。Sequence 是 2 字节的链路序号，LCRC 是 4 字节的逐段链路校验，ECRC 则是 4 字节的可选端到端校验。
 
-<svg viewBox="0 0 900 330" xmlns="http://www.w3.org/2000/svg" style="max-width:900px;width:100%">
-<title>TLP 字段与数据链路层 Sequence 和 LCRC 的关系</title>
-<text x="450" y="28" text-anchor="middle" font-size="14" fill="currentColor">事务层组装的 TLP</text>
-<rect x="40" y="55" width="400" height="70" rx="4" fill="none" stroke="currentColor" stroke-width="1.5"/>
-<text x="240" y="83" text-anchor="middle" font-size="14" fill="currentColor">Header：类型、地址、长度</text>
-<text x="240" y="105" text-anchor="middle" font-size="12" fill="currentColor">Requester ID／Tag 等</text>
-<rect x="440" y="55" width="260" height="70" rx="4" fill="none" stroke="currentColor" stroke-width="1.5"/>
-<text x="570" y="83" text-anchor="middle" font-size="14" fill="currentColor">Data（可选）</text>
-<text x="570" y="105" text-anchor="middle" font-size="12" fill="currentColor">本例 Completion 为 4 字节 VS</text>
-<rect x="700" y="55" width="160" height="70" rx="4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 3"/>
-<text x="780" y="83" text-anchor="middle" font-size="14" fill="currentColor">ECRC（可选）</text>
-<text x="780" y="105" text-anchor="middle" font-size="12" fill="currentColor">端到端校验</text>
-<line x1="450" y1="135" x2="450" y2="172" stroke="currentColor" stroke-width="1.5"/>
-<polygon points="450,172 445,161 455,161" fill="currentColor"/>
-<text x="450" y="157" text-anchor="middle" font-size="12" fill="currentColor">数据链路层在每一段 Link 上添加 Sequence 与 LCRC</text>
-<rect x="20" y="185" width="100" height="70" rx="4" fill="none" stroke="currentColor" stroke-width="1.5"/>
-<text x="70" y="222" text-anchor="middle" font-size="13" fill="currentColor">Sequence</text>
-<rect x="120" y="185" width="350" height="70" rx="4" fill="none" stroke="currentColor" stroke-width="1.5"/>
-<text x="295" y="222" text-anchor="middle" font-size="14" fill="currentColor">TLP Header</text>
-<rect x="470" y="185" width="220" height="70" rx="4" fill="none" stroke="currentColor" stroke-width="1.5"/>
-<text x="580" y="222" text-anchor="middle" font-size="14" fill="currentColor">Data（可选）</text>
-<rect x="690" y="185" width="120" height="70" rx="4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 3"/>
-<text x="750" y="222" text-anchor="middle" font-size="13" fill="currentColor">ECRC（可选）</text>
-<rect x="810" y="185" width="70" height="70" rx="4" fill="none" stroke="currentColor" stroke-width="1.5"/>
-<text x="845" y="222" text-anchor="middle" font-size="13" fill="currentColor">LCRC</text>
-<text x="450" y="292" text-anchor="middle" font-size="13" fill="currentColor">Sequence 与 LCRC 是逐段 Link 的链路层封装，不是事务层 TLP 字段</text>
+<svg viewBox="0 0 1000 370" xmlns="http://www.w3.org/2000/svg" style="max-width:1000px;width:100%">
+<title>TLP 头部、数据、ECRC 与逐段 Link 封装的字节长度</title>
+<text x="500" y="26" text-anchor="middle" font-size="15" fill="currentColor">事务层组装的 TLP（框宽仅示意，字段内标字节数）</text>
+<rect x="35" y="55" width="460" height="78" rx="4" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<text x="265" y="86" text-anchor="middle" font-size="15" fill="currentColor">Header＝12 B</text>
+<text x="265" y="112" text-anchor="middle" font-size="12" fill="currentColor">本例 Request／Completion 均为 3DW</text>
+<rect x="495" y="55" width="290" height="78" rx="4" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<text x="640" y="86" text-anchor="middle" font-size="15" fill="currentColor">Data＝0 B／4 B</text>
+<text x="640" y="112" text-anchor="middle" font-size="12" fill="currentColor">Request 无数据／Completion 携带 VS</text>
+<rect x="785" y="55" width="180" height="78" rx="4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="875" y="86" text-anchor="middle" font-size="15" fill="currentColor">ECRC＝4 B</text>
+<text x="875" y="112" text-anchor="middle" font-size="12" fill="currentColor">可选端到端校验</text>
+<line x1="500" y1="145" x2="500" y2="182" stroke="currentColor" stroke-width="1.5"/>
+<polygon points="500,182 493,169 507,169" fill="currentColor"/>
+<text x="500" y="169" text-anchor="middle" font-size="12" fill="currentColor">数据链路层在每段 Link 上添加 Sequence 与 LCRC</text>
+<rect x="20" y="200" width="140" height="78" rx="4" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<text x="90" y="231" text-anchor="middle" font-size="14" fill="currentColor">Sequence＝2 B</text>
+<text x="90" y="257" text-anchor="middle" font-size="12" fill="currentColor">逐段 Link 序号</text>
+<rect x="160" y="200" width="400" height="78" rx="4" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<text x="360" y="231" text-anchor="middle" font-size="15" fill="currentColor">TLP Header＝12 B</text>
+<text x="360" y="257" text-anchor="middle" font-size="12" fill="currentColor">来自事务层</text>
+<rect x="560" y="200" width="240" height="78" rx="4" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<text x="680" y="231" text-anchor="middle" font-size="14" fill="currentColor">Data＝0 B／4 B</text>
+<text x="680" y="257" text-anchor="middle" font-size="12" fill="currentColor">Request／Completion</text>
+<rect x="800" y="200" width="90" height="78" rx="4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="845" y="231" text-anchor="middle" font-size="13" fill="currentColor">ECRC＝4 B</text>
+<text x="845" y="257" text-anchor="middle" font-size="12" fill="currentColor">可选</text>
+<rect x="890" y="200" width="90" height="78" rx="4" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<text x="935" y="231" text-anchor="middle" font-size="14" fill="currentColor">LCRC＝4 B</text>
+<text x="935" y="257" text-anchor="middle" font-size="12" fill="currentColor">逐段 Link 校验</text>
+<text x="500" y="330" text-anchor="middle" font-size="13" fill="currentColor">Sequence＝2 B，LCRC＝4 B；它们是链路层封装，不是事务层 Header 字段</text>
 </svg>
 
 Memory Read Request 只有头部，没有 VS 数据；Completion 才在本例的 Data 位置携带 4 字节 VS。Sequence 和 LCRC 服务于每一段 Link，不能把它们画成所有路径共享不变的端到端字段。
@@ -267,7 +294,8 @@ Memory Read Request 只有头部，没有 VS 数据；Completion 才在本例的
 
 ## <span class="blue"> Posted 与 Non-Posted：从真实读写动作看完成模型
 
-看同一块 NVMe 上的两个软件动作：前面已经完成的 VS 读取，以及用于对照的提交队列门铃写。第二个动作只用于比较完成模型，详细复合读取放在下一页：
+看同一块 NVMe 上的两个软件动作：前面已经完成的 VS 读取，以及用于对照的提交队列门铃写。<br>
+第二个动作只用于比较完成模型，详细复合读取放在下一页：
 
 ```c
 /* VS 读：请求者需要等待 Completion */
@@ -277,9 +305,14 @@ readl(dev->bar + NVME_REG_VS);
 writel(nvmeq->sq_tail, nvmeq->q_db);
 ```
 
-`nvmeq->sq_tail` 是提交队列尾指针，`q_db` 指向该队列的门铃寄存器；门铃用来通知设备队列中有新命令。第一行是 Non-Posted（非投递型）Memory Read，因为请求者必须等待 Completion，不能靠“包已经发到线上”推断读取成功。第二行来自真实 `nvme_write_sq_db()`，是 Posted（投递型）Memory Write，不要求 Completion。返回 Completion 的一方称为 Completer（完成者），本例就是 NVMe Endpoint。
+`nvmeq->sq_tail` 是提交队列尾指针，`q_db` 指向该队列的门铃寄存器；门铃用来通知设备队列中有新命令。
 
-访问配置空间的 Configuration Read／Write 也属于 Non-Posted：配置读需要 Completion 带回数据，配置写虽然不带回数据，也要用 Completion 报告完成状态。MSI／MSI-X（Message Signaled Interrupt，消息信号中断）则通常由设备向预定地址写入预定数据，线上表现为 Posted Memory Write，由中断相关硬件接收并转化为中断。
+- 第一行是 Non-Posted（非投递型）Memory Read，因为请求者必须等待 Completion，不能靠“包已经发到线上”推断读取成功。
+- 第二行来自真实 `nvme_write_sq_db()`，是 Posted（投递型）Memory Write，不要求 Completion。
+- 返回 Completion 的一方称为 Completer（完成者），本例就是 NVMe Endpoint。
+
+访问配置空间的 Configuration Read／Write 也属于 Non-Posted：配置读需要 Completion 带回数据，配置写虽然不带回数据，也要用 Completion 报告完成状态。<br>
+MSI／MSI-X（Message Signaled Interrupt，消息信号中断）则通常由设备向预定地址写入预定数据，线上表现为 Posted Memory Write，由中断相关硬件接收并转化为中断。
 
 | 软件动作或事务 | 类型 | 正常结果 |
 |---|---|---|
@@ -288,13 +321,16 @@ writel(nvmeq->sq_tail, nvmeq->q_db);
 | `writel()` 写门铃或其他 Memory 窗口 | Posted Memory Write | 不要求 Completion，写入错误需要通过其他机制发现 |
 | MSI／MSI-X | 通常表现为 Posted Memory Write | 中断相关硬件接收消息并转化为中断 |
 
-Posted 不等于“一定可以忽略错误”，Non-Posted 也不等于“一定卡死”。两者描述的是事务完成模型，不是可靠性等级。DMA（Direct Memory Access，设备主动读写主机内存）和 MSI／MSI-X 只是用于对照的第二类操作，其配置面和驱动代码分别归 B-D.10.2、B-D.10.3。
+Posted 不等于“一定可以忽略错误”，Non-Posted 也不等于“一定卡死”。两者描述的是事务完成模型，不是可靠性等级。
+
+DMA（Direct Memory Access，设备主动读写主机内存）和 MSI／MSI-X 只是用于对照的第二类操作，其配置面和驱动代码分别归 B-D.10.2、B-D.10.3。
 
 ---
 
 ## <span class="blue"> 用只读工具复核同一笔 VS 读取
 
-正常路径已经闭合，下面才把同一次访问换回命令视图。它们用于核对两个地址空间和教学预期值，不改变前面的 Request／Completion 机制。
+正常路径已经闭合，下面才把同一次访问换回命令视图。<br>
+它们用于核对两个地址空间和教学预期值，不改变前面的 Request／Completion 机制。
 
 ??? details "验证回查：用 setpci 与 pcimem 分清同名偏移"
 
@@ -308,7 +344,8 @@ Posted 不等于“一定可以忽略错误”，Non-Posted 也不等于“一�
     f4000004
     ```
 
-    这是主实例的教学预期值，不是实机回显。清除低 4 位属性后得到窗口基址 `0xf4000000`，属性 `0x4` 表示 64 位 Memory、non-prefetchable。
+    这是主实例的教学预期值，不是实机回显。<br>
+    清除低 4 位属性后得到窗口基址 `0xf4000000`，属性 `0x4` 表示 64 位 Memory、non-prefetchable。
 
     再读配置空间的 `0x08`：
 
@@ -320,7 +357,8 @@ Posted 不等于“一定可以忽略错误”，Non-Posted 也不等于“一�
     01080200
     ```
 
-    这里的 `0x08` 属于 Type 0 Header：最低字节是 Revision ID，较高的三个字节组成 Class Code。Class Code 是描述设备类别和编程接口的字段，`0x010802` 在本例表示 NVMe 编程接口类别。它不是 VS。
+    这里的 `0x08` 属于 Type 0 Header：最低字节是 Revision ID，较高的三个字节组成 Class Code。<br>
+    Class Code 是描述设备类别和编程接口的字段，`0x010802` 在本例表示 NVMe 编程接口类别。它不是 VS。
 
     如果目标机已经安装 `pcimem`，且当前平台支持 sysfs BAR 映射，可以在受控环境中用下面的形式读取 BAR0＋`0x08`：
 

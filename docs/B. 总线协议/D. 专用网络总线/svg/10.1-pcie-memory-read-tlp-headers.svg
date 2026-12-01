@@ -1,74 +1,125 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="680" viewBox="0 0 1100 680">
-<title>32 位 Memory Read Request 与 Completion with Data 的 TLP 头部字段对照</title>
-<style>
-text { font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; }
-.fg { stroke: #24292f; } .txt { fill: #24292f; } .muted { fill: #57606a; }
-.box { fill: #f6f8fa; } .common { fill: #eef4ff; } .match { fill: #fff1d6; } .data { fill: #e8f5e9; }
-@media (prefers-color-scheme: dark) {
-  .fg { stroke: #d0d7de; } .txt { fill: #d0d7de; } .muted { fill: #9aa7b4; }
-  .box { fill: #161b22; } .common { fill: #17233b; } .match { fill: #3c2f16; } .data { fill: #173324; }
-}
-</style>
-<text class="txt" x="550" y="40" text-anchor="middle" font-size="21" font-weight="bold">一次 32 位 Memory Read：Request 与 Completion 的字段对应</text>
-<text class="muted" x="550" y="68" text-anchor="middle" font-size="13" font-weight="normal">每个 DW（Double Word）为 4 字节；图中只展开本例所需字段</text>
-<rect class="fg box" x="30" y="94" width="510" height="494" rx="8" fill="#f6f8fa" stroke-width="1.4"/>
-<text class="txt" x="285" y="130" text-anchor="middle" font-size="18" font-weight="bold">Memory Read Request</text>
-<text class="muted" x="285" y="156" text-anchor="middle" font-size="13" font-weight="normal">RC → NVMe Endpoint</text>
-<rect class="fg box" x="560" y="94" width="510" height="494" rx="8" fill="#f6f8fa" stroke-width="1.4"/>
-<text class="txt" x="815" y="130" text-anchor="middle" font-size="18" font-weight="bold">Completion with Data</text>
-<text class="muted" x="815" y="156" text-anchor="middle" font-size="13" font-weight="normal">NVMe Endpoint → RC</text>
-<text class="muted" x="67" y="221" text-anchor="end" font-size="13" font-weight="normal">DW0</text>
-<rect class="fg common" x="85" y="184" width="249.39999999999998" height="62" rx="0" fill="#eef4ff" stroke-width="1.4"/>
-<text class="txt" x="209.7" y="211" text-anchor="middle" font-size="13" font-weight="normal">Fmt／Type</text>
-<text class="muted" x="209.7" y="231" text-anchor="middle" font-size="12" font-weight="normal">3DW、无数据</text>
-<rect class="fg common" x="334.4" y="184" width="180.6" height="62" rx="0" fill="#eef4ff" stroke-width="1.4"/>
-<text class="txt" x="424.7" y="221" text-anchor="middle" font-size="13" font-weight="normal">Length＝1 DW</text>
-<text class="muted" x="67" y="291" text-anchor="end" font-size="13" font-weight="normal">DW1</text>
-<rect class="fg match" x="85" y="254" width="197.8" height="62" rx="0" fill="#fff1d6" stroke-width="1.4"/>
-<text class="txt" x="183.9" y="291" text-anchor="middle" font-size="13" font-weight="normal">Requester ID</text>
-<rect class="fg match" x="282.8" y="254" width="103.2" height="62" rx="0" fill="#fff1d6" stroke-width="1.4"/>
-<text class="txt" x="334.40000000000003" y="291" text-anchor="middle" font-size="13" font-weight="normal">Tag</text>
-<rect class="fg box" x="386.0" y="254" width="129.0" height="62" rx="0" fill="#f6f8fa" stroke-width="1.4"/>
-<text class="txt" x="450.5" y="291" text-anchor="middle" font-size="13" font-weight="normal">Last BE／First BE</text>
-<text class="muted" x="67" y="361" text-anchor="end" font-size="13" font-weight="normal">DW2</text>
-<rect class="fg common" x="85" y="324" width="430.0" height="62" rx="0" fill="#eef4ff" stroke-width="1.4"/>
-<text class="txt" x="300.0" y="351" text-anchor="middle" font-size="13" font-weight="normal">Address[31:2]／00</text>
-<text class="muted" x="300.0" y="371" text-anchor="middle" font-size="12" font-weight="normal">线上地址＝BAR0 窗口基址＋0x08</text>
-<text class="muted" x="67" y="447" text-anchor="end" font-size="13" font-weight="normal">Data</text>
-<rect class="fg box" x="85" y="410" width="430.0" height="62" rx="0" fill="#f6f8fa" stroke-width="1.4"/>
-<text class="txt" x="300.0" y="437" text-anchor="middle" font-size="13" font-weight="normal">无数据载荷</text>
-<text class="muted" x="300.0" y="457" text-anchor="middle" font-size="12" font-weight="normal">VS 仍在 Endpoint 中</text>
-<text class="muted" x="285" y="518" text-anchor="middle" font-size="13" font-weight="normal">请求只说明“读哪里、读多少、回程找谁”</text>
-<text class="muted" x="597" y="221" text-anchor="end" font-size="13" font-weight="normal">DW0</text>
-<rect class="fg common" x="615" y="184" width="249.39999999999998" height="62" rx="0" fill="#eef4ff" stroke-width="1.4"/>
-<text class="txt" x="739.7" y="211" text-anchor="middle" font-size="13" font-weight="normal">Fmt／Type</text>
-<text class="muted" x="739.7" y="231" text-anchor="middle" font-size="12" font-weight="normal">3DW、有数据</text>
-<rect class="fg common" x="864.4" y="184" width="180.6" height="62" rx="0" fill="#eef4ff" stroke-width="1.4"/>
-<text class="txt" x="954.6999999999999" y="221" text-anchor="middle" font-size="13" font-weight="normal">Length＝1 DW</text>
-<text class="muted" x="597" y="291" text-anchor="end" font-size="13" font-weight="normal">DW1</text>
-<rect class="fg box" x="615" y="254" width="172.0" height="62" rx="0" fill="#f6f8fa" stroke-width="1.4"/>
-<text class="txt" x="701.0" y="291" text-anchor="middle" font-size="13" font-weight="normal">Completer ID</text>
-<rect class="fg common" x="787.0" y="254" width="133.3" height="62" rx="0" fill="#eef4ff" stroke-width="1.4"/>
-<text class="txt" x="853.65" y="281" text-anchor="middle" font-size="13" font-weight="normal">Completion Status</text>
-<text class="muted" x="853.65" y="301" text-anchor="middle" font-size="12" font-weight="normal">Successful</text>
-<rect class="fg common" x="920.3" y="254" width="124.69999999999999" height="62" rx="0" fill="#eef4ff" stroke-width="1.4"/>
-<text class="txt" x="982.65" y="291" text-anchor="middle" font-size="13" font-weight="normal">Byte Count＝4</text>
-<text class="muted" x="597" y="361" text-anchor="end" font-size="13" font-weight="normal">DW2</text>
-<rect class="fg match" x="615" y="324" width="197.8" height="62" rx="0" fill="#fff1d6" stroke-width="1.4"/>
-<text class="txt" x="713.9" y="361" text-anchor="middle" font-size="13" font-weight="normal">Requester ID</text>
-<rect class="fg match" x="812.8" y="324" width="103.2" height="62" rx="0" fill="#fff1d6" stroke-width="1.4"/>
-<text class="txt" x="864.4" y="361" text-anchor="middle" font-size="13" font-weight="normal">Tag</text>
-<rect class="fg box" x="916.0" y="324" width="129.0" height="62" rx="0" fill="#f6f8fa" stroke-width="1.4"/>
-<text class="txt" x="980.5" y="361" text-anchor="middle" font-size="13" font-weight="normal">Lower Address</text>
-<text class="muted" x="597" y="447" text-anchor="end" font-size="13" font-weight="normal">Data</text>
-<rect class="fg data" x="615" y="410" width="430.0" height="62" rx="0" fill="#e8f5e9" stroke-width="1.4"/>
-<text class="txt" x="830.0" y="437" text-anchor="middle" font-size="13" font-weight="normal">0x00010400</text>
-<text class="muted" x="830.0" y="457" text-anchor="middle" font-size="12" font-weight="normal">VS，4 字节</text>
-<text class="muted" x="815" y="518" text-anchor="middle" font-size="13" font-weight="normal">完成包带回状态、匹配信息和 VS 数据</text>
-<path class="fg" d="M 405 610 L 695 610" fill="none" stroke-width="1.5"/>
-<polygon class="txt" points="695,610 683,604 683,616"/>
-<polygon class="txt" points="405,610 417,604 417,616"/>
-<text class="txt" x="550" y="603" text-anchor="middle" font-size="14" font-weight="bold">Requester ID／Tag 相同</text>
-<text class="muted" x="550" y="643" text-anchor="middle" font-size="14" font-weight="normal">Request 没有 VS 数据；Completion 才携带 4 字节结果</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 900" style="max-width:1500px;width:100%">
+<title>10.1-pcie-memory-read-tlp-headers</title>
+<text x="750" y="42" font-size="28" fill="currentColor" font-weight="700" text-anchor="middle">32 位地址的 Memory Read Request 与 Completion with Data</text>
+<text x="750" y="77" font-size="18" fill="currentColor" font-weight="400" text-anchor="middle">完整 3DW 头部：字段名下方标 bit 位宽；每个 DW＝4 字节，像素宽度不按 bit 比例</text>
+<rect x="30" y="110" width="710" height="680" rx="5" fill="none" stroke="currentColor" stroke-width="2"/>
+<text x="385" y="145" font-size="22" fill="currentColor" font-weight="700" text-anchor="middle">Memory Read Request</text>
+<text x="385" y="177" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">RC → NVMe Endpoint；3DW＝12 B，无数据</text>
+<rect x="760" y="110" width="710" height="680" rx="5" fill="none" stroke="currentColor" stroke-width="2"/>
+<text x="1115" y="145" font-size="22" fill="currentColor" font-weight="700" text-anchor="middle">Completion with Data</text>
+<text x="1115" y="177" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">NVMe Endpoint → RC；3DW＝12 B，数据＝4 B</text>
+<text x="37" y="266" font-size="16" fill="currentColor" font-weight="700" text-anchor="end">DW0</text>
+<rect x="55" y="210" width="85.85365853658536" height="100" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="1"/>
+<text x="97.92682926829268" y="237" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">Fmt</text>
+<text x="97.92682926829268" y="265" font-size="12" fill="currentColor" font-weight="400" text-anchor="middle">3 bit</text>
+<rect x="140.85365853658536" y="210" width="85.85365853658536" height="100" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="1"/>
+<text x="183.78048780487802" y="237" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">Type</text>
+<text x="183.78048780487802" y="265" font-size="12" fill="currentColor" font-weight="400" text-anchor="middle">5 bit</text>
+<rect x="226.7073170731707" y="210" width="69.7560975609756" height="100" rx="5" fill="none" stroke="currentColor" stroke-width="1"/>
+<text x="261.5853658536585" y="237" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">TC</text>
+<text x="261.5853658536585" y="265" font-size="12" fill="currentColor" font-weight="400" text-anchor="middle">3 bit</text>
+<rect x="296.4634146341463" y="210" width="69.7560975609756" height="100" rx="5" fill="none" stroke="currentColor" stroke-width="1"/>
+<text x="331.3414634146341" y="237" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">R</text>
+<text x="331.3414634146341" y="265" font-size="12" fill="currentColor" font-weight="400" text-anchor="middle">5 bit</text>
+<rect x="366.2195121951219" y="210" width="48.292682926829265" height="100" rx="5" fill="none" stroke="currentColor" stroke-width="1"/>
+<text x="390.36585365853654" y="237" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">TD</text>
+<text x="390.36585365853654" y="265" font-size="12" fill="currentColor" font-weight="400" text-anchor="middle">1 bit</text>
+<rect x="414.5121951219512" y="210" width="48.292682926829265" height="100" rx="5" fill="none" stroke="currentColor" stroke-width="1"/>
+<text x="438.6585365853658" y="237" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">EP</text>
+<text x="438.6585365853658" y="265" font-size="12" fill="currentColor" font-weight="400" text-anchor="middle">1 bit</text>
+<rect x="462.8048780487805" y="210" width="59.024390243902445" height="100" rx="5" fill="none" stroke="currentColor" stroke-width="1"/>
+<text x="492.3170731707317" y="237" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">Attr</text>
+<text x="492.3170731707317" y="265" font-size="12" fill="currentColor" font-weight="400" text-anchor="middle">2 bit</text>
+<rect x="521.829268292683" y="210" width="59.024390243902445" height="100" rx="5" fill="none" stroke="currentColor" stroke-width="1"/>
+<text x="551.3414634146342" y="237" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">R</text>
+<text x="551.3414634146342" y="265" font-size="12" fill="currentColor" font-weight="400" text-anchor="middle">2 bit</text>
+<rect x="580.8536585365854" y="210" width="134.14634146341461" height="100" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="1"/>
+<text x="647.9268292682927" y="237" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">Length</text>
+<text x="647.9268292682927" y="265" font-size="12" fill="currentColor" font-weight="400" text-anchor="middle">10 bit＝1</text>
+<text x="767" y="266" font-size="16" fill="currentColor" font-weight="700" text-anchor="end">DW0</text>
+<rect x="785" y="210" width="85.85365853658536" height="100" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="1"/>
+<text x="827.9268292682926" y="237" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">Fmt</text>
+<text x="827.9268292682926" y="265" font-size="12" fill="currentColor" font-weight="400" text-anchor="middle">3 bit</text>
+<rect x="870.8536585365854" y="210" width="85.85365853658536" height="100" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="1"/>
+<text x="913.780487804878" y="237" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">Type</text>
+<text x="913.780487804878" y="265" font-size="12" fill="currentColor" font-weight="400" text-anchor="middle">5 bit</text>
+<rect x="956.7073170731708" y="210" width="69.7560975609756" height="100" rx="5" fill="none" stroke="currentColor" stroke-width="1"/>
+<text x="991.5853658536586" y="237" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">TC</text>
+<text x="991.5853658536586" y="265" font-size="12" fill="currentColor" font-weight="400" text-anchor="middle">3 bit</text>
+<rect x="1026.4634146341464" y="210" width="69.7560975609756" height="100" rx="5" fill="none" stroke="currentColor" stroke-width="1"/>
+<text x="1061.3414634146343" y="237" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">R</text>
+<text x="1061.3414634146343" y="265" font-size="12" fill="currentColor" font-weight="400" text-anchor="middle">5 bit</text>
+<rect x="1096.219512195122" y="210" width="48.292682926829265" height="100" rx="5" fill="none" stroke="currentColor" stroke-width="1"/>
+<text x="1120.3658536585367" y="237" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">TD</text>
+<text x="1120.3658536585367" y="265" font-size="12" fill="currentColor" font-weight="400" text-anchor="middle">1 bit</text>
+<rect x="1144.5121951219512" y="210" width="48.292682926829265" height="100" rx="5" fill="none" stroke="currentColor" stroke-width="1"/>
+<text x="1168.658536585366" y="237" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">EP</text>
+<text x="1168.658536585366" y="265" font-size="12" fill="currentColor" font-weight="400" text-anchor="middle">1 bit</text>
+<rect x="1192.8048780487804" y="210" width="59.024390243902445" height="100" rx="5" fill="none" stroke="currentColor" stroke-width="1"/>
+<text x="1222.3170731707316" y="237" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">Attr</text>
+<text x="1222.3170731707316" y="265" font-size="12" fill="currentColor" font-weight="400" text-anchor="middle">2 bit</text>
+<rect x="1251.8292682926829" y="210" width="59.024390243902445" height="100" rx="5" fill="none" stroke="currentColor" stroke-width="1"/>
+<text x="1281.341463414634" y="237" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">R</text>
+<text x="1281.341463414634" y="265" font-size="12" fill="currentColor" font-weight="400" text-anchor="middle">2 bit</text>
+<rect x="1310.8536585365853" y="210" width="134.14634146341461" height="100" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="1"/>
+<text x="1377.9268292682925" y="237" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">Length</text>
+<text x="1377.9268292682925" y="265" font-size="12" fill="currentColor" font-weight="400" text-anchor="middle">10 bit＝1</text>
+<text x="37" y="382" font-size="16" fill="currentColor" font-weight="700" text-anchor="end">DW1</text>
+<rect x="55" y="330" width="286.95652173913044" height="92" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="1"/>
+<text x="198.47826086956522" y="357" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">Requester ID</text>
+<text x="198.47826086956522" y="385" font-size="12" fill="currentColor" font-weight="400" text-anchor="middle">16 bit</text>
+<rect x="341.95652173913044" y="330" width="143.47826086956522" height="92" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="1"/>
+<text x="413.69565217391306" y="357" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">Tag</text>
+<text x="413.69565217391306" y="385" font-size="12" fill="currentColor" font-weight="400" text-anchor="middle">8 bit</text>
+<rect x="485.4347826086956" y="330" width="114.78260869565219" height="92" rx="5" fill="none" stroke="currentColor" stroke-width="1"/>
+<text x="542.8260869565217" y="357" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">Last BE</text>
+<text x="542.8260869565217" y="385" font-size="12" fill="currentColor" font-weight="400" text-anchor="middle">4 bit</text>
+<rect x="600.2173913043478" y="330" width="114.78260869565219" height="92" rx="5" fill="none" stroke="currentColor" stroke-width="1"/>
+<text x="657.6086956521739" y="357" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">First BE</text>
+<text x="657.6086956521739" y="385" font-size="12" fill="currentColor" font-weight="400" text-anchor="middle">4 bit</text>
+<text x="37" y="502" font-size="16" fill="currentColor" font-weight="700" text-anchor="end">DW2</text>
+<rect x="55" y="450" width="580.2197802197802" height="92" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="1"/>
+<text x="345.1098901098901" y="477" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">Address[31:2]</text>
+<text x="345.1098901098901" y="505" font-size="12" fill="currentColor" font-weight="400" text-anchor="middle">30 bit</text>
+<rect x="635.2197802197802" y="450" width="79.7802197802198" height="92" rx="5" fill="none" stroke="currentColor" stroke-width="1"/>
+<text x="675.1098901098901" y="477" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">00</text>
+<text x="675.1098901098901" y="505" font-size="12" fill="currentColor" font-weight="400" text-anchor="middle">2 bit</text>
+<text x="37" y="622" font-size="16" fill="currentColor" font-weight="700" text-anchor="end">Data</text>
+<rect x="55" y="570" width="660.0" height="92" rx="5" fill="none" stroke="currentColor" stroke-width="1"/>
+<text x="385.0" y="597" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">无数据载荷</text>
+<text x="385.0" y="625" font-size="12" fill="currentColor" font-weight="400" text-anchor="middle">VS 仍在 Endpoint 中</text>
+<text x="767" y="382" font-size="16" fill="currentColor" font-weight="700" text-anchor="end">DW1</text>
+<rect x="785" y="330" width="261.3861386138614" height="92" rx="5" fill="none" stroke="currentColor" stroke-width="1"/>
+<text x="915.6930693069307" y="357" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">Completer ID</text>
+<text x="915.6930693069307" y="385" font-size="12" fill="currentColor" font-weight="400" text-anchor="middle">16 bit</text>
+<rect x="1046.3861386138615" y="330" width="156.83168316831683" height="92" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="1"/>
+<text x="1124.80198019802" y="357" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">Cpl Status</text>
+<text x="1124.80198019802" y="385" font-size="12" fill="currentColor" font-weight="400" text-anchor="middle">3 bit＝000</text>
+<rect x="1203.2178217821784" y="330" width="84.95049504950495" height="92" rx="5" fill="none" stroke="currentColor" stroke-width="1"/>
+<text x="1245.6930693069307" y="357" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">BCM</text>
+<text x="1245.6930693069307" y="385" font-size="12" fill="currentColor" font-weight="400" text-anchor="middle">1 bit＝0</text>
+<rect x="1288.1683168316833" y="330" width="156.83168316831683" height="92" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="1"/>
+<text x="1366.5841584158418" y="357" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">Byte Count</text>
+<text x="1366.5841584158418" y="385" font-size="12" fill="currentColor" font-weight="400" text-anchor="middle">12 bit＝4</text>
+<text x="767" y="502" font-size="16" fill="currentColor" font-weight="700" text-anchor="end">DW2</text>
+<rect x="785" y="450" width="293.3333333333333" height="92" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="1"/>
+<text x="931.6666666666666" y="477" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">Requester ID</text>
+<text x="931.6666666666666" y="505" font-size="12" fill="currentColor" font-weight="400" text-anchor="middle">16 bit</text>
+<rect x="1078.3333333333333" y="450" width="146.66666666666666" height="92" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="1"/>
+<text x="1151.6666666666665" y="477" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">Tag</text>
+<text x="1151.6666666666665" y="505" font-size="12" fill="currentColor" font-weight="400" text-anchor="middle">8 bit</text>
+<rect x="1225.0" y="450" width="73.33333333333333" height="92" rx="5" fill="none" stroke="currentColor" stroke-width="1"/>
+<text x="1261.6666666666667" y="477" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">R</text>
+<text x="1261.6666666666667" y="505" font-size="12" fill="currentColor" font-weight="400" text-anchor="middle">1 bit</text>
+<rect x="1298.3333333333333" y="450" width="146.66666666666666" height="92" rx="5" fill="none" stroke="currentColor" stroke-width="1"/>
+<text x="1371.6666666666665" y="477" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">Lower Address</text>
+<text x="1371.6666666666665" y="505" font-size="12" fill="currentColor" font-weight="400" text-anchor="middle">7 bit</text>
+<text x="767" y="622" font-size="16" fill="currentColor" font-weight="700" text-anchor="end">Data</text>
+<rect x="785" y="570" width="660.0" height="92" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="1"/>
+<text x="1115.0" y="597" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">0x00010400</text>
+<text x="1115.0" y="625" font-size="12" fill="currentColor" font-weight="400" text-anchor="middle">4 字节 VS</text>
+<text x="375" y="730" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">请求：地址＋长度＋回程匹配信息</text>
+<text x="1115" y="730" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">完成：状态＋匹配信息＋4 字节结果</text>
+<text x="750" y="805" font-size="17" fill="currentColor" font-weight="400" text-anchor="middle">R＝保留位。First BE／Last BE 分别标记首末 DW 的有效字节；BCM 在本例为 0。</text>
+<text x="750" y="845" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">依据：AMD WP350 v1.2 第 4 页 Figure 3、AMD PG213 Completion 字段说明；本图是字段布局改绘，不是抓包。</text>
 </svg>

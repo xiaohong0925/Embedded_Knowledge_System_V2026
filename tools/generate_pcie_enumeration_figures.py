@@ -156,6 +156,119 @@ def bar_layout():
     d.save("10.2-pcie-bar-layout")
 
 
+def ecam_mapping():
+    d = Drawing(1200, 680)
+    d.text(600, 42, "ECAM：BDF＋配置偏移怎样定位一个 Function", 28, "middle", True)
+    d.text(600, 76, "配置窗口位置与 BAR 地址是两件事；本图只跟随一次 Vendor ID／Device ID 读取", 18, "middle")
+
+    d.rect(45, 115, 300, 420, shaded=True)
+    d.text(195, 150, "软件输入", 23, "middle", True)
+    inputs = ["Domain＝0000", "Bus＝0x62", "Device＝0x00", "Function＝0x0", "配置偏移＝0x00"]
+    for i, label in enumerate(inputs):
+        d.rect(70, 185 + i * 58, 250, 44, shaded=False, width=1)
+        d.text(195, 213 + i * 58, label, 18, "middle")
+    d.text(195, 500, "devfn 打包 Device／Function", 16, "middle")
+
+    d.rect(450, 115, 300, 420, shaded=True)
+    d.text(600, 150, "主控与 RC", 23, "middle", True)
+    d.text(600, 196, "pci_bus_read_config_dword()", 17, "middle")
+    d.text(600, 230, "按主控提供的操作进入配置窗口", 17, "middle")
+    d.rect(480, 270, 240, 105, shaded=False, width=1)
+    d.text(600, 305, "ECAM 或平台等效接口", 19, "middle", True)
+    d.text(600, 338, "基址与位段布局由平台确定", 16, "middle")
+    d.text(600, 421, "RC → Root Port 60:01.2", 19, "middle", True)
+    d.text(600, 459, "按 Secondary／Subordinate 路由", 16, "middle")
+
+    d.rect(855, 115, 300, 420, shaded=True)
+    d.text(1005, 150, "目标 Function", 23, "middle", True)
+    d.text(1005, 197, "NVMe 62:00.0", 22, "middle", True)
+    d.rect(885, 235, 240, 130, shaded=False, width=1)
+    d.text(1005, 270, "配置空间偏移 0x00", 19, "middle", True)
+    d.text(1005, 304, "Vendor ID＝0x1234", 18, "middle")
+    d.text(1005, 335, "Device ID＝0x5678", 18, "middle")
+    d.text(1005, 411, "Completion 返回", 19, "middle", True)
+    d.text(1005, 455, "0x56781234", 25, "middle", True)
+
+    d.text(395, 323, "→", 34, "middle", True)
+    d.text(805, 323, "→", 34, "middle", True)
+    d.text(600, 575, "偏移从目标 Function 的配置空间起算；ECAM 窗口偏移是主控定位输入，二者不要混称。", 19, "middle")
+    d.text(600, 622, "依据：AMD PG194 ECAM 说明与 Linux v6.6 配置访问接口；当前设备与返回值均为教学构造。", 17, "middle")
+    d.save("10.2-pcie-ecam-mapping")
+
+
+def linux_objects():
+    d = Drawing(1200, 760)
+    d.text(600, 42, "Linux 扫描：对象关系与设备发布的三个时点", 28, "middle", True)
+    d.text(600, 76, "对象建立、资源处理和驱动匹配是不同阶段", 19, "middle")
+
+    d.text(45, 126, "对象与父子关系", 23, "start", True)
+    d.rect(45, 155, 510, 100, shaded=True)
+    d.text(300, 190, "pci_host_bridge", 23, "middle", True)
+    d.text(300, 224, "配置访问操作／总线号／资源窗口", 17, "middle")
+    d.text(300, 292, "↓", 28, "middle", True)
+    d.rect(75, 320, 450, 90, shaded=False)
+    d.text(300, 353, "pci_bus：0000:60", 22, "middle", True)
+    d.text(300, 385, "根总线", 17, "middle")
+    d.text(300, 444, "↓ 发现 Root Port 60:01.2", 19, "middle")
+    d.rect(75, 475, 450, 95, shaded=True)
+    d.text(300, 508, "pci_bus：0000:62", 22, "middle", True)
+    d.text(300, 541, "Secondary＝Subordinate＝0x62", 17, "middle")
+    d.text(300, 604, "↓ 发现 NVMe 62:00.0", 19, "middle")
+    d.rect(75, 630, 450, 92, shaded=False)
+    d.text(300, 661, "pci_dev＋struct resource", 21, "middle", True)
+    d.text(300, 695, "BAR0：0xF4000000～0xF4003FFF", 17, "middle")
+
+    d.text(650, 126, "时间与状态变化", 23, "start", True)
+    events = [
+        ("时点 1：发现对象", "pci_scan_device()", "分配并初始化 pci_dev，读取 ID／Header／BAR"),
+        ("时点 2：加入设备模型", "pci_device_add()", "初始化 Capability，device_add()；match_driver=false"),
+        ("时点 3：发布并尝试匹配", "pci_bus_add_devices()", "资源处理后创建 sysfs，设置匹配条件并调用 device_attach()"),
+    ]
+    for i, (title, fn, desc) in enumerate(events):
+        y = 165 + i * 165
+        d.rect(640, y, 520, 135, shaded=i != 1)
+        d.text(665, y + 34, title, 21, "start", True)
+        d.text(665, y + 68, fn, 19)
+        d.text(665, y + 102, desc, 16)
+        if i < 2:
+            d.text(900, y + 150, "↓", 25, "middle", True)
+    d.rect(640, 655, 520, 67, shaded=True)
+    d.text(900, 695, "加入设备模型 ≠ 资源已分配 ≠ 驱动已绑定", 18, "middle", True)
+    d.save("10.2-pcie-linux-objects")
+
+
+def bridge_window():
+    d = Drawing(1200, 680)
+    d.text(600, 42, "Memory 请求只有在每层地址检查通过后才向下游转发", 28, "middle", True)
+    d.text(600, 76, "BAR 没有与其他设备冲突，并不等于上游桥一定会转发", 19, "middle")
+
+    d.rect(45, 115, 1110, 470, shaded=True)
+    d.text(75, 150, "主控提供的可用 Memory 资源", 22, "start", True)
+    d.text(75, 182, "由固件、主控和平台资源树确定", 17)
+
+    d.rect(145, 205, 910, 275, shaded=False)
+    d.text(175, 240, "Root Port 60:01.2 的 Memory Base／Limit", 22, "start", True)
+    d.text(175, 274, "教学窗口：0xF4000000～0xF40FFFFF", 20)
+    d.text(175, 306, "目标地址落在窗口内，才进入该桥的下游", 17)
+
+    d.rect(270, 320, 660, 80, shaded=True)
+    d.text(600, 351, "NVMe BAR0：0xF4000000～0xF4003FFF", 21, "middle", True)
+    d.text(600, 382, "16 KB；BAR0 完整包含在桥窗口内", 17, "middle")
+
+    d.rect(400, 420, 400, 50, shaded=False)
+    d.text(600, 451, "VS 地址＝BAR0＋0x08＝0xF4000008", 18, "middle", True)
+
+    d.rect(835, 505, 300, 60, shaded=True)
+    d.text(985, 532, "0xF5000000：桥窗外，不转发", 17, "middle", True)
+    d.text(985, 555, "仍在主控资源范围内，仅作对照", 14, "middle")
+
+    d.text(600, 640, "桥窗口数值为本页教学构造；实际 Base／Limit 编码和窗口粒度按规范及当前平台核对。", 17, "middle")
+    d.save("10.2-pcie-bridge-window")
+
+
 if __name__ == "__main__":
     config_space()
     bar_layout()
+    ecam_mapping()
+    linux_objects()
+    bridge_window()
