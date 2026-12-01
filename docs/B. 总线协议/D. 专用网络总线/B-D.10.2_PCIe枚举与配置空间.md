@@ -6,11 +6,12 @@
 
 ## <span class="blue"> 本节导读
 
-10.1 的事务页读取了 NVMe 的 VS 寄存器，随后真实 NVMe 页又完成了一笔 4 KB 读取；这些操作都有两个共同前提：软件怎样找到这块 SSD，`BAR0＋0x08` 又凭什么对应一个可以访问的地址。本节沿同一条 Gen4 RC—NVMe 链路回到这两个前提，回答：**系统怎样发现这个 Function，并为它分配软件可用的资源？**
+10.1 的事务页读取了 NVMe 的 VS 寄存器，随后真实 NVMe 页又完成了一笔 4 KB 读取；这些操作都有两个共同前提：软件怎样找到这块 SSD，`BAR0＋0x08` 又凭什么对应一个可以访问的地址。<br>
+本节沿同一条 Gen4 RC—NVMe 链路回到这两个前提，回答：**系统怎样发现这个 Function，并为它分配软件可用的资源？**
 
-主实例继续使用 10.1 的教学拓扑：Root Port 为 `0000:60:01.2`，NVMe Endpoint 为 `0000:62:00.0`。本节进一步作一组**教学构造**，不绑定真实板卡：NVMe 的 Vendor ID／Device ID 为 `0x1234／0x5678`，BAR0 申请 16 KB、64 位、non-prefetchable 内存窗口，最后分到 PCI 域地址 `0x00000000f4000000`。因此，10.1 的 VS 读取地址就是 `0xf4000000＋0x08＝0xf4000008`。
-
-这些数值用于让每一步都有可核对的输入和输出，不是实机读取结果。文末另用项目保存的实机 `lspci` 记录说明多 Domain 选择和证据边界，两种材料不会混成同一台设备。
+主实例继续使用 10.1 的教学拓扑：Root Port 为 `0000:60:01.2`，NVMe Endpoint 为 `0000:62:00.0`。<br>
+本节进一步作一组**教学构造**，不绑定真实板卡：NVMe 的 Vendor ID／Device ID 为 `0x1234／0x5678`，BAR0 申请 16 KB、64 位、non-prefetchable 内存窗口，最后分到 PCI 域地址 `0x00000000f4000000`。<br>
+因此，10.1 的 VS 读取地址就是 `0xf4000000＋0x08＝0xf4000008`。
 
 本节覆盖：Domain:BDF 与 ECAM、配置事务的正常往返、Linux v6.6 的深度优先扫描、Type 0／1 Header、BAR 大小探测与资源写回、Capability 遍历、MSI／MSI-X 的配置面，以及 `lspci`、sysfs、`setpci` 的只读交叉验证。
 
@@ -38,15 +39,19 @@ Function 3 位：该设备中的功能号
 
 `0000:62:00.0` 中，`62:00.0` 是 BDF，前面的 `0000` 是 PCI Domain。Domain 用来区分不同的 PCI 主桥域；多 Domain 系统里，仅凭 `e3:00.0` 可能同时选中两台设备。
 
-主实例的普通 PCIe Endpoint 位于点对点链路下游，Device 号为 0 很常见，但不是“所有 PCIe 设备恒为 0”的规则。Root Port、Root Complex 集成设备以及采用扩展功能编号的设备都可能出现其他编号。BDF 还是系统分配和路由的结果，重新枚举或更换拓扑后不能把它当作永久硬件序列号。
+主实例的普通 PCIe Endpoint 位于点对点链路下游，Device 号为 0 很常见，但不是“所有 PCIe 设备恒为 0”的规则。<BR>
+Root Port、Root Complex 集成设备以及采用扩展功能编号的设备都可能出现其他编号。<BR>
+BDF 还是系统分配和路由的结果，重新枚举或更换拓扑后不能把它当作永久硬件序列号。
 
 ### ECAM 把配置访问变成一次地址访问
 
-> ECAM（Enhanced Configuration Access Mechanism，增强配置访问机制）：把 Bus、Device、Function 和配置寄存器偏移编码为配置窗口内偏移的访问方式。Domain 由相应主桥及其配置访问接口确定，不是窗口内统一存在的地址位段。主控驱动提供配置窗口及访问操作，CPU 对窗口的读写由 RC 转换成相应配置事务。
+ECAM（Enhanced Configuration Access Mechanism，增强配置访问机制）：把 Bus、Device、Function 和配置寄存器偏移编码为配置窗口内偏移的访问方式。Domain 由相应主桥及其配置访问接口确定，不是窗口内统一存在的地址位段。主控驱动提供配置窗口及访问操作，CPU 对窗口的读写由 RC 转换成相应配置事务。
 
-以 AMD PG194 给出的 ECAM 布局为例，地址位段包含 Bus、Device、Function、Extended Register Number 和 Register Number。具体窗口基地址、Domain 与主桥的对应关系及主控细节仍以目标 SoC 手册为准，不能把这个例子直接当成所有平台的固定物理地址。
+以 AMD PG194 给出的 ECAM 布局为例，地址位段包含 Bus、Device、Function、Extended Register Number 和 Register Number。
+> 具体窗口基地址、Domain 与主桥的对应关系及主控细节仍以目标 SoC 手册为准，不能把这个例子直接当成所有平台的固定物理地址。
 
-下图按“软件输入→主控与 RC→目标 Function”阅读。左侧是 BDF 和配置偏移，中间是主控配置窗口及 Root Port 路由，右侧才是目标 Function 的配置空间；回程由 Completion 把身份值带回。它把配置窗口位置与 BAR 地址分开，不要求读者凭函数名空想空间关系。
+下图按“软件输入→主控与 RC→目标 Function”阅读。<br>
+左侧是 BDF 和配置偏移，中间是主控配置窗口及 Root Port 路由，右侧才是目标 Function 的配置空间；回程由 Completion 把身份值带回。
 
 ![ECAM 将 Domain:BDF 和配置偏移定位到目标 Function，并经 Completion 返回身份值](svg/10.2-pcie-ecam-mapping.svg)
 
