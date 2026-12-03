@@ -777,7 +777,10 @@ nav:
                   - 拓扑与物理链路: B. 总线协议/D. 专用网络总线/B-D.10.1_PCIe基础与物理层.md
                   - 事务与软件模型: B. 总线协议/D. 专用网络总线/B-D.10.1_PCIe基础与物理层_transaction.md
                   - 真实 NVMe 读取与异常定位: B. 总线协议/D. 专用网络总线/B-D.10.1_PCIe基础与物理层_nvme.md
-              - B-D.10.2 PCIe枚举与配置空间: B. 总线协议/D. 专用网络总线/B-D.10.2_PCIe枚举与配置空间.md
+              - B-D.10.2 PCIe枚举与配置空间:
+                  - 配置访问与总线扫描: B. 总线协议/D. 专用网络总线/B-D.10.2_PCIe枚举与配置空间.md
+                  - 配置空间与资源分配: B. 总线协议/D. 专用网络总线/B-D.10.2_PCIe枚举与配置空间_resources.md
+                  - 枚举结果核验: B. 总线协议/D. 专用网络总线/B-D.10.2_PCIe枚举与配置空间_verification.md
               - B-D.10.3 PCIe Linux驱动与DMA: B. 总线协议/D. 专用网络总线/B-D.10.3_PCIe Linux驱动与DMA.md
               - B-D.10.4 PCIe进阶Gen456信号完整性与AER: B. 总线协议/D. 专用网络总线/B-D.10.4_PCIe进阶Gen456信号完整性与AER.md
               - B-D.10.5 CXL与PCIe生态扩展: B. 总线协议/D. 专用网络总线/B-D.10.5_CXL与PCIe生态扩展.md

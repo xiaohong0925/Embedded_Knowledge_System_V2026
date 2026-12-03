@@ -1,16 +1,17 @@
 {
   "section": "B-D.10.2",
   "article": "docs/B. 总线协议/D. 专用网络总线/B-D.10.2_PCIe枚举与配置空间.md",
-  "main_question": "同一 Gen4 RC—NVMe 主实例中，系统怎样发现 0000:62:00.0、为它分配 BAR0 等软件资源，并用只读工具核对枚举结果？",
+  "main_question": "同一 Gen4 RC—NVMe 主实例中，配置访问怎样到达 0000:62:00.0，Linux 怎样建立总线树并分配 BAR0 等软件资源，以及怎样用只读工具核对枚举结果？",
   "baseline": {
-    "reviewed_at": "2026-11-30",
-    "article_sha256": "d90f57e5f095b8059ffe1ebf56634b960e7c92c1ee5eb305de0748c5f62a45ee",
-    "agent_sha256": "45a76ce213087f25de1e7e7723eb675cd999e7b5ec90e21d08a1b433e7f4c31a",
-    "plan_sha256": "fda3440b28bc18d30692b8c80c214703f1e2b5018faae14930713e264eba8a40"
+    "reviewed_at": "2026-12-02",
+    "article_sha256": "5289d53a9ff8607b7359d9059baee6c9b0b4d75213676eed057d690ef351949b",
+    "agent_sha256": "c6f107f2d260dfd29932b4556294c155a01aa4ce807e8df01e3423e10a194dcc",
+    "plan_sha256": "27a43c07e76966aa2d29f199a2949947ba1cea0268c93b164587610953456d9d"
   },
   "scope": {
     "outlines": [
       "docs/00-模板/总线协议_2026深度调研与写作大纲_v3.md",
+      "docs/00-模板/B扩展_重构后完整目录_v4.md",
       "reviews/designs/B-D.10_PCIe节组设计.md"
     ],
     "source_snapshots": [
@@ -25,11 +26,18 @@
       "reviews/evidence/B-D.10/B-D.10.2-source-notes.md"
     ],
     "assets": [
+      "docs/B. 总线协议/D. 专用网络总线/B-D.10.2_PCIe枚举与配置空间_resources.md",
+      "docs/B. 总线协议/D. 专用网络总线/B-D.10.2_PCIe枚举与配置空间_verification.md",
+      "docs/B. 总线协议/D. 专用网络总线/svg/10.2-pcie-ecam-mapping.svg",
+      "docs/B. 总线协议/D. 专用网络总线/svg/10.2-pcie-linux-objects.svg",
       "docs/B. 总线协议/D. 专用网络总线/svg/10.2-pcie-config-space.svg",
       "docs/B. 总线协议/D. 专用网络总线/svg/10.2-pcie-bar-layout.svg",
+      "docs/B. 总线协议/D. 专用网络总线/svg/10.2-pcie-bridge-window.svg",
       "tools/generate_pcie_enumeration_figures.py",
       "reviews/evidence/B-D.10/10.2-pcie-config-space-preview.png",
-      "reviews/evidence/B-D.10/10.2-pcie-bar-layout-preview.png"
+      "reviews/evidence/B-D.10/10.2-pcie-bar-layout-preview.png",
+      "mkdocs.yml",
+      "docs/B. 总线协议/D. 专用网络总线/README.md"
     ],
     "related_sections": [
       "docs/B. 总线协议/D. 专用网络总线/B-D.10.1_PCIe基础与物理层.md",
@@ -42,34 +50,34 @@
   "reader_checks": {
     "dependency": {
       "status": "pass",
-      "evidence": "最终稿重新扫描了文字、代码、图内标签和命令输出。Function、枚举、Domain:BDF、ECAM、DWORD、BIR、FIFO 和内核资源标志均在首次需要处解释；10.1 已建立的 RC、Endpoint、BAR、MMIO、Completion 等只作最小回顾。修正了扫描阶段误用 pci_read_config_dword() 的签名，改为 pci_bus_read_config_dword()。"
+      "evidence": "最终三页重新扫描文字、代码、图内标签和命令输出。第一页解释 Function、Domain:BDF、ECAM、DWORD 和扫描对象；第二页保留 Header、BAR、BIR、FIFO 与地址转换依赖；第三页补齐跨页出现的 PBA 中文与英文定义，并明确回指 BAR 和 Capability 所在页。"
     },
     "mainline": {
       "status": "pass",
-      "evidence": "最终正文按配置访问→总线树扫描→配置空间与 PCI 软件兼容边界→BAR 分配→重新枚举→只读验证推进。兼容性正文与 Q7 从事务页迁入本页；首读主线、完整源码路径和工具回查分层，实机 SATA 记录仍明确作为多 Domain 对照。"
+      "evidence": "按配置访问与总线扫描→配置空间与资源分配→枚举结果核验拆为三页。每页只承担一种主要阅读任务，分别配置导读、总结、速查表和 Q&A；Type 0／1 Header、probe()、setpci 和 BAR 等分页后的指针均已修正。"
     },
     "blind_delete": {
       "status": "pass",
-      "evidence": "移除两幅 SVG、调用链、代码块、输出块和表格后，正文仍能解释 Type 0／1 转发、扫描对象与顺序、BAR 属性与大小、地址转换、错误路径、Capability 和验证边界。两幅图只减少配置偏移和位段回查，不承担唯一论证。"
+      "evidence": "五幅 SVG 均保留在原机制所在页。移除 SVG、调用链、代码块、输出块和表格后，各页正文仍能解释 Type 0／1 转发、扫描对象与顺序、BAR 属性与大小、地址转换、Capability 和工具证据边界。"
     },
     "follow": {
       "status": "pass",
-      "evidence": "正常路径从配置读 Completion 走到 Linux 递归扫描、资源写回和驱动交接；重新枚举在工具验证前完成。完整函数链、MSI 字段、多 Domain 实机记录、flags 和补充 setpci 读取均可按需展开，危险写操作提醒保持可见。"
+      "evidence": "读者先完成一次配置读和 Linux 正常扫描，再跟随同一 BAR0 完成 16 KB 探测、写回和桥窗口检查，最后用 lspci、sysfs、setpci 交叉验证。完整函数链、MSI 字段、多 Domain 实机记录、flags 和补充读取仍按需展开，危险写操作提醒保持可见。"
     }
   },
   "verification": {
     "static_checks": {
       "status": "pass",
-      "result": "2026-11-30 最终差异执行 git diff --check，无内容错误，仅有既有 LF／CRLF 提示。目标 HTML 含迁移后的 PCI 软件兼容正文和 Q7；rel=prev 指向新增 NVMe 页，已有折叠区与两幅 SVG 保持存在。"
+      "result": "2026-12-02 对 T3 最终差异执行 git diff --check，无内容错误，仅有既有 LF／CRLF 提示。三页生成 HTML 的 rel=prev/next、五幅 SVG、正文链接、折叠区和 Q&A 均已检查；10.1 NVMe 页进入第一页，第三页进入 10.3。"
     },
     "strict_build": {
       "status": "pass",
       "command": "\"/c/Users/75672/AppData/Local/Python/pythoncore-3.14-64/python.exe\" -m mkdocs build --strict",
-      "result": "2026-11-30 对含兼容性迁入的最终正文实际执行，退出码 0，Documentation built in 36.60 seconds。输出包含 Material 团队公告和项目既有 slug／nav INFO，未出现 MkDocs 构建 WARNING。仅表示当前文档严格构建成功。"
+      "result": "2026-12-02 对三页拆分最终稿实际执行，退出码 0，Documentation built in 57.02 seconds。输出包含 Material 团队公告和项目既有 slug／nav INFO，未出现 MkDocs 构建 WARNING。仅表示当前文档严格构建成功。"
     },
     "browser": {
       "status": "not_verified",
-      "result": "not_verified（待统一桌面验收）。只检查了生成 HTML 与直接资源，未执行实际桌面渲染、图片显示或全站浏览器回归；未做窄屏检查。"
+      "result": "not_verified（待统一桌面验收）。已检查生成 HTML 与直接资源，未执行实际桌面渲染、折叠区展开或全站浏览器回归；未做窄屏检查。"
     },
     "teaching_code": {
       "compile": "not_applicable",
@@ -84,7 +92,8 @@
     "尚未取得完整 PCI-SIG Base Specification 的配置空间章节印刷页码；当前结论定点使用 Linux v6.6 源码、AMD／TI 原厂资料和 pciutils 实现，不伪造规范页码。",
     "主实例未绑定真实 Gen4 板卡，所有 NVMe ID、BAR 和主实例工具输出均为教学构造，不能据此宣称目标运行或硬件功能验证通过。",
     "实机记录没有保存完整 Domain 修正命令的回显，正文只给修正后的命令和选择器依据，没有伪造输出。",
-    "reader_checks 的 AI 复核、严格构建和 record_state=current 均不表示人工教学质量通过，仍待用户连续阅读最终稿。"
+    "桌面浏览器实际渲染与折叠区交互仍为 not_verified，留待统一桌面验收。",
+    "reader_checks 的 AI 复核、严格构建和 record_state=current 均不表示人工教学质量通过，仍待用户连续阅读三个新页面。"
   ],
-  "next_action": "由用户人工阅读 B-D.10.2，确认迁移后的 PCI 软件兼容边界是否自然，以及首读主线与按需回查是否减轻文字墙疲劳；确认后再单独处理后续小节。"
+  "next_action": "由用户连续阅读 B-D.10.2 的“配置访问与总线扫描”“配置空间与资源分配”“枚举结果核验”，重点判断三页是否分别降低源码扫描、BAR 推演和工具操作的阅读压力；确认后再单独处理后续小节。"
 }
