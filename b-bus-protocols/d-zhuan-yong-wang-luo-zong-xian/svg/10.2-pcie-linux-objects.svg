@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" style="max-width:1200px;width:100%">
+<title>10.2-pcie-linux-objects</title>
+<text x="600" y="42" font-size="28" fill="currentColor" font-weight="700" text-anchor="middle">Linux 扫描：对象关系与设备发布的三个时点</text>
+<text x="600" y="76" font-size="19" fill="currentColor" font-weight="400" text-anchor="middle">对象建立、资源处理和驱动匹配是不同阶段</text>
+<text x="45" y="126" font-size="23" fill="currentColor" font-weight="700" text-anchor="start">对象与父子关系</text>
+<rect x="45" y="155" width="510" height="100" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="2"/>
+<text x="300" y="190" font-size="23" fill="currentColor" font-weight="700" text-anchor="middle">pci_host_bridge</text>
+<text x="300" y="224" font-size="17" fill="currentColor" font-weight="400" text-anchor="middle">配置访问操作／总线号／资源窗口</text>
+<text x="300" y="292" font-size="28" fill="currentColor" font-weight="700" text-anchor="middle">↓</text>
+<rect x="75" y="320" width="450" height="90" rx="5" fill="none" stroke="currentColor" stroke-width="2"/>
+<text x="300" y="353" font-size="22" fill="currentColor" font-weight="700" text-anchor="middle">pci_bus：0000:60</text>
+<text x="300" y="385" font-size="17" fill="currentColor" font-weight="400" text-anchor="middle">根总线</text>
+<text x="300" y="444" font-size="19" fill="currentColor" font-weight="400" text-anchor="middle">↓ 发现 Root Port 60:01.2</text>
+<rect x="75" y="475" width="450" height="95" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="2"/>
+<text x="300" y="508" font-size="22" fill="currentColor" font-weight="700" text-anchor="middle">pci_bus：0000:62</text>
+<text x="300" y="541" font-size="17" fill="currentColor" font-weight="400" text-anchor="middle">Secondary＝Subordinate＝0x62</text>
+<text x="300" y="604" font-size="19" fill="currentColor" font-weight="400" text-anchor="middle">↓ 发现 NVMe 62:00.0</text>
+<rect x="75" y="630" width="450" height="92" rx="5" fill="none" stroke="currentColor" stroke-width="2"/>
+<text x="300" y="661" font-size="21" fill="currentColor" font-weight="700" text-anchor="middle">pci_dev＋struct resource</text>
+<text x="300" y="695" font-size="17" fill="currentColor" font-weight="400" text-anchor="middle">BAR0：0xF4000000～0xF4003FFF</text>
+<text x="650" y="126" font-size="23" fill="currentColor" font-weight="700" text-anchor="start">时间与状态变化</text>
+<rect x="640" y="165" width="520" height="135" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="2"/>
+<text x="665" y="199" font-size="21" fill="currentColor" font-weight="700" text-anchor="start">时点 1：发现对象</text>
+<text x="665" y="233" font-size="19" fill="currentColor" font-weight="400" text-anchor="start">pci_scan_device()</text>
+<text x="665" y="267" font-size="16" fill="currentColor" font-weight="400" text-anchor="start">分配并初始化 pci_dev，读取 ID／Header／BAR</text>
+<text x="900" y="315" font-size="25" fill="currentColor" font-weight="700" text-anchor="middle">↓</text>
+<rect x="640" y="330" width="520" height="135" rx="5" fill="none" stroke="currentColor" stroke-width="2"/>
+<text x="665" y="364" font-size="21" fill="currentColor" font-weight="700" text-anchor="start">时点 2：加入设备模型</text>
+<text x="665" y="398" font-size="19" fill="currentColor" font-weight="400" text-anchor="start">pci_device_add()</text>
+<text x="665" y="432" font-size="16" fill="currentColor" font-weight="400" text-anchor="start">初始化 Capability，device_add()；match_driver=false</text>
+<text x="900" y="480" font-size="25" fill="currentColor" font-weight="700" text-anchor="middle">↓</text>
+<rect x="640" y="495" width="520" height="135" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="2"/>
+<text x="665" y="529" font-size="21" fill="currentColor" font-weight="700" text-anchor="start">时点 3：发布并尝试匹配</text>
+<text x="665" y="563" font-size="19" fill="currentColor" font-weight="400" text-anchor="start">pci_bus_add_devices()</text>
+<text x="665" y="597" font-size="16" fill="currentColor" font-weight="400" text-anchor="start">资源处理后创建 sysfs，设置匹配条件并调用 device_attach()</text>
+<rect x="640" y="655" width="520" height="67" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="2"/>
+<text x="900" y="695" font-size="18" fill="currentColor" font-weight="700" text-anchor="middle">加入设备模型 ≠ 资源已分配 ≠ 驱动已绑定</text>
+</svg>

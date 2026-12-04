@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 650" style="max-width:1100px;width:100%">
+<title>10.2-pcie-config-space</title>
+<text x="550" y="38" font-size="28" fill="currentColor" font-weight="700" text-anchor="middle">每个 PCIe Function 的配置空间：4 KB</text>
+<text x="550" y="70" font-size="18" fill="currentColor" font-weight="400" text-anchor="middle">偏移从该 Function 的 0x00 起算，不是 ECAM 窗口的绝对地址</text>
+<rect x="70" y="110" width="180" height="92" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="2"/>
+<text x="160.0" y="144" font-size="20" fill="currentColor" font-weight="700" text-anchor="middle">0x00～0x3F</text>
+<text x="160.0" y="176" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">64 字节标准 Header</text>
+<rect x="250" y="110" width="260" height="92" rx="5" fill="none" stroke="currentColor" stroke-width="2"/>
+<text x="380.0" y="144" font-size="20" fill="currentColor" font-weight="700" text-anchor="middle">0x40～0xFF</text>
+<text x="380.0" y="176" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">传统 Capability 区</text>
+<rect x="510" y="110" width="520" height="92" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="2"/>
+<text x="770.0" y="144" font-size="20" fill="currentColor" font-weight="700" text-anchor="middle">0x100～0xFFF</text>
+<text x="770.0" y="176" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">Extended Capability 区</text>
+<text x="70" y="254" font-size="23" fill="currentColor" font-weight="700" text-anchor="start">Type 0 Header：Endpoint 等普通 Function</text>
+<text x="590" y="254" font-size="23" fill="currentColor" font-weight="700" text-anchor="start">Type 1 Header：Root Port／Switch 端口等桥</text>
+<rect x="70" y="280" width="440" height="320" rx="5" fill="none" stroke="currentColor" stroke-width="2"/>
+<line x1="190" y1="280" x2="190" y2="315" stroke="currentColor" stroke-width="1"/>
+<text x="130" y="304" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x00</text>
+<text x="205" y="304" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">Vendor ID／Device ID</text>
+<line x1="70" y1="315" x2="510" y2="315" stroke="currentColor" stroke-width="1"/>
+<line x1="190" y1="315" x2="190" y2="350" stroke="currentColor" stroke-width="1"/>
+<text x="130" y="339" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x04</text>
+<text x="205" y="339" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">Command／Status</text>
+<line x1="70" y1="350" x2="510" y2="350" stroke="currentColor" stroke-width="1"/>
+<line x1="190" y1="350" x2="190" y2="385" stroke="currentColor" stroke-width="1"/>
+<text x="130" y="374" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x08</text>
+<text x="205" y="374" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">Revision ID／Class Code</text>
+<line x1="70" y1="385" x2="510" y2="385" stroke="currentColor" stroke-width="1"/>
+<line x1="190" y1="385" x2="190" y2="420" stroke="currentColor" stroke-width="1"/>
+<text x="130" y="409" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x0E</text>
+<text x="205" y="409" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">Header Type＝0</text>
+<line x1="70" y1="420" x2="510" y2="420" stroke="currentColor" stroke-width="1"/>
+<line x1="190" y1="420" x2="190" y2="455" stroke="currentColor" stroke-width="1"/>
+<text x="130" y="444" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x10～0x24</text>
+<text x="205" y="444" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">BAR0～BAR5</text>
+<line x1="70" y1="455" x2="510" y2="455" stroke="currentColor" stroke-width="1"/>
+<line x1="190" y1="455" x2="190" y2="490" stroke="currentColor" stroke-width="1"/>
+<text x="130" y="479" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x2C</text>
+<text x="205" y="479" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">Subsystem Vendor／Device ID</text>
+<line x1="70" y1="490" x2="510" y2="490" stroke="currentColor" stroke-width="1"/>
+<line x1="190" y1="490" x2="190" y2="525" stroke="currentColor" stroke-width="1"/>
+<text x="130" y="514" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x30</text>
+<text x="205" y="514" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">Expansion ROM Base</text>
+<line x1="70" y1="525" x2="510" y2="525" stroke="currentColor" stroke-width="1"/>
+<line x1="190" y1="525" x2="190" y2="560" stroke="currentColor" stroke-width="1"/>
+<text x="130" y="549" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x34</text>
+<text x="205" y="549" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">Capabilities Pointer</text>
+<line x1="70" y1="560" x2="510" y2="560" stroke="currentColor" stroke-width="1"/>
+<line x1="190" y1="560" x2="190" y2="595" stroke="currentColor" stroke-width="1"/>
+<text x="130" y="584" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x3C</text>
+<text x="205" y="584" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">Interrupt Line／Pin</text>
+<rect x="590" y="280" width="440" height="320" rx="5" fill="none" stroke="currentColor" stroke-width="2"/>
+<line x1="710" y1="280" x2="710" y2="315" stroke="currentColor" stroke-width="1"/>
+<text x="650" y="304" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x00</text>
+<text x="725" y="304" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">Vendor ID／Device ID</text>
+<line x1="590" y1="315" x2="1030" y2="315" stroke="currentColor" stroke-width="1"/>
+<line x1="710" y1="315" x2="710" y2="350" stroke="currentColor" stroke-width="1"/>
+<text x="650" y="339" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x04</text>
+<text x="725" y="339" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">Command／Status</text>
+<line x1="590" y1="350" x2="1030" y2="350" stroke="currentColor" stroke-width="1"/>
+<line x1="710" y1="350" x2="710" y2="385" stroke="currentColor" stroke-width="1"/>
+<text x="650" y="374" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x0E</text>
+<text x="725" y="374" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">Header Type＝1</text>
+<line x1="590" y1="385" x2="1030" y2="385" stroke="currentColor" stroke-width="1"/>
+<line x1="710" y1="385" x2="710" y2="420" stroke="currentColor" stroke-width="1"/>
+<text x="650" y="409" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x10／0x14</text>
+<text x="725" y="409" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">BAR0／BAR1</text>
+<line x1="590" y1="420" x2="1030" y2="420" stroke="currentColor" stroke-width="1"/>
+<line x1="710" y1="420" x2="710" y2="455" stroke="currentColor" stroke-width="1"/>
+<text x="650" y="444" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x18</text>
+<text x="725" y="444" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">Primary Bus Number</text>
+<line x1="590" y1="455" x2="1030" y2="455" stroke="currentColor" stroke-width="1"/>
+<line x1="710" y1="455" x2="710" y2="490" stroke="currentColor" stroke-width="1"/>
+<text x="650" y="479" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x19</text>
+<text x="725" y="479" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">Secondary Bus Number</text>
+<line x1="590" y1="490" x2="1030" y2="490" stroke="currentColor" stroke-width="1"/>
+<line x1="710" y1="490" x2="710" y2="525" stroke="currentColor" stroke-width="1"/>
+<text x="650" y="514" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x1A</text>
+<text x="725" y="514" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">Subordinate Bus Number</text>
+<line x1="590" y1="525" x2="1030" y2="525" stroke="currentColor" stroke-width="1"/>
+<line x1="710" y1="525" x2="710" y2="560" stroke="currentColor" stroke-width="1"/>
+<text x="650" y="549" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x1C～0x33</text>
+<text x="725" y="549" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">下游 I/O／Memory 窗口</text>
+<line x1="590" y1="560" x2="1030" y2="560" stroke="currentColor" stroke-width="1"/>
+<line x1="710" y1="560" x2="710" y2="595" stroke="currentColor" stroke-width="1"/>
+<text x="650" y="584" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x3E</text>
+<text x="725" y="584" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">Bridge Control</text>
+<text x="550" y="628" font-size="18" fill="currentColor" font-weight="400" text-anchor="middle">Type 0／1 Header 是配置空间布局；Type 0／1 Configuration TLP 是访问事务，二者不要混称。</text>
+</svg>

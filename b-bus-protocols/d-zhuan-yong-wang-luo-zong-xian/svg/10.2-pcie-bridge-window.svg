@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 680" style="max-width:1200px;width:100%">
+<title>10.2-pcie-bridge-window</title>
+<text x="600" y="42" font-size="28" fill="currentColor" font-weight="700" text-anchor="middle">Memory 请求只有在每层地址检查通过后才向下游转发</text>
+<text x="600" y="76" font-size="19" fill="currentColor" font-weight="400" text-anchor="middle">BAR 没有与其他设备冲突，并不等于上游桥一定会转发</text>
+<rect x="45" y="115" width="1110" height="470" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="2"/>
+<text x="75" y="150" font-size="22" fill="currentColor" font-weight="700" text-anchor="start">主控提供的可用 Memory 资源</text>
+<text x="75" y="182" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">由固件、主控和平台资源树确定</text>
+<rect x="145" y="205" width="910" height="275" rx="5" fill="none" stroke="currentColor" stroke-width="2"/>
+<text x="175" y="240" font-size="22" fill="currentColor" font-weight="700" text-anchor="start">Root Port 60:01.2 的 Memory Base／Limit</text>
+<text x="175" y="274" font-size="20" fill="currentColor" font-weight="400" text-anchor="start">教学窗口：0xF4000000～0xF40FFFFF</text>
+<text x="175" y="306" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">目标地址落在窗口内，才进入该桥的下游</text>
+<rect x="270" y="320" width="660" height="80" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="2"/>
+<text x="600" y="351" font-size="21" fill="currentColor" font-weight="700" text-anchor="middle">NVMe BAR0：0xF4000000～0xF4003FFF</text>
+<text x="600" y="382" font-size="17" fill="currentColor" font-weight="400" text-anchor="middle">16 KB；BAR0 完整包含在桥窗口内</text>
+<rect x="400" y="420" width="400" height="50" rx="5" fill="none" stroke="currentColor" stroke-width="2"/>
+<text x="600" y="451" font-size="18" fill="currentColor" font-weight="700" text-anchor="middle">VS 地址＝BAR0＋0x08＝0xF4000008</text>
+<rect x="835" y="505" width="300" height="60" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="2"/>
+<text x="985" y="532" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0xF5000000：桥窗外，不转发</text>
+<text x="985" y="555" font-size="14" fill="currentColor" font-weight="400" text-anchor="middle">仍在主控资源范围内，仅作对照</text>
+<text x="600" y="640" font-size="17" fill="currentColor" font-weight="400" text-anchor="middle">桥窗口数值为本页教学构造；实际 Base／Limit 编码和窗口粒度按规范及当前平台核对。</text>
+</svg>
