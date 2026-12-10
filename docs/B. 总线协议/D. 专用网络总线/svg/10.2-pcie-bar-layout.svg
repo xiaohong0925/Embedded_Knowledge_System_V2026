@@ -1,29 +1,55 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 520" style="max-width:1100px;width:100%">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" style="max-width:1200px;width:100%">
 <title>10.2-pcie-bar-layout</title>
-<text x="550" y="38" font-size="28" fill="currentColor" font-weight="700" text-anchor="middle">Memory BAR：属性位、大小掩码与 64 位地址</text>
-<text x="70" y="90" font-size="22" fill="currentColor" font-weight="700" text-anchor="start">一个 32 位 BAR 槽位</text>
-<rect x="70" y="120" width="590" height="100" rx="5" fill="none" stroke="currentColor" stroke-width="2"/>
-<text x="365.0" y="150" font-size="20" fill="currentColor" font-weight="700" text-anchor="middle">31:4</text>
-<text x="365.0" y="183" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">可编程基地址／大小时读回的地址掩码</text>
-<rect x="660" y="120" width="110" height="100" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="2"/>
-<text x="715.0" y="150" font-size="20" fill="currentColor" font-weight="700" text-anchor="middle">3</text>
-<text x="715.0" y="183" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">Prefetchable</text>
-<rect x="770" y="120" width="150" height="100" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="2"/>
-<text x="845.0" y="150" font-size="20" fill="currentColor" font-weight="700" text-anchor="middle">2:1</text>
-<text x="845.0" y="183" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">00＝32 位</text>
-<text x="845.0" y="207" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">10＝64 位</text>
-<rect x="920" y="120" width="110" height="100" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="2"/>
-<text x="975.0" y="150" font-size="20" fill="currentColor" font-weight="700" text-anchor="middle">0</text>
-<text x="975.0" y="183" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">0＝Memory</text>
-<text x="70" y="255" font-size="18" fill="currentColor" font-weight="400" text-anchor="start">bit 0＝1 时是 I/O BAR：地址掩码使用 bits 31:2，bit 1 保留，不套用 Memory 类型位。</text>
-<text x="70" y="310" font-size="22" fill="currentColor" font-weight="700" text-anchor="start">64 位 Memory BAR 占用相邻两个槽位</text>
-<rect x="70" y="340" width="440" height="65" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="2"/>
-<text x="290" y="367" font-size="19" fill="currentColor" font-weight="700" text-anchor="middle">BAR n＋1：地址 bits 63:32</text>
-<text x="290" y="392" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">不是另一个独立 BAR</text>
-<rect x="520" y="340" width="440" height="65" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="2"/>
-<text x="740" y="367" font-size="19" fill="currentColor" font-weight="700" text-anchor="middle">BAR n：地址 bits 31:4＋属性 bits 3:0</text>
-<text x="740" y="392" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">本例低 DWORD＝0xF4000004</text>
-<text x="70" y="448" font-size="18" fill="currentColor" font-weight="400" text-anchor="start">本例 16 KB 探测：读回 0xFFFFFFFF_FFFFC004 → 清除属性位 → 取反加 1＝0x4000。</text>
-<text x="70" y="478" font-size="18" fill="currentColor" font-weight="700" text-anchor="start">分配后：BAR0 基地址＝0xF4000000，寄存器值＝0xF4000004。</text>
-<text x="70" y="506" font-size="18" fill="currentColor" font-weight="700" text-anchor="start">VS 偏移 0x08 → PCI 域地址 0xF4000008。</text>
+<text x="600" y="40" font-size="25" fill="currentColor" font-weight="700" text-anchor="middle">Memory BAR：位段语义、硬件硬连线 0 与主实例 16 KB 探测／分配全过程</text>
+<text x="600" y="72" font-size="17" fill="currentColor" font-weight="400" text-anchor="middle">同一组寄存器承担两次角色：探测阶段写全 1 读回地址掩码；分配阶段写回对齐后的窗口起点</text>
+<text x="50" y="114" font-size="19.5" fill="currentColor" font-weight="700" text-anchor="start">1. 低 32 位 Memory BAR 槽位位段（低 4 位为硬件只读属性，不是地址）</text>
+<rect x="50" y="128" width="600" height="110" rx="6" fill="#2563eb" fill-opacity="0.13" stroke="#2563eb" stroke-width="2"/>
+<text x="350.0" y="155" font-size="16" fill="#2563eb" font-weight="700" text-anchor="middle">bits [31:4]（28 位）</text>
+<text x="350.0" y="182" font-size="16.5" fill="currentColor" font-weight="700" text-anchor="middle">基地址高位 / 掩码区</text>
+<text x="350.0" y="206" font-size="13" fill="currentColor" font-weight="400" text-anchor="middle">高位可写触发器，低位按窗口大小硬连线为 0</text>
+<rect x="650" y="128" width="150" height="110" rx="6" fill="#d97706" fill-opacity="0.13" stroke="#d97706" stroke-width="2"/>
+<text x="725.0" y="155" font-size="16" fill="#d97706" font-weight="700" text-anchor="middle">bit [3]</text>
+<text x="725.0" y="182" font-size="16.5" fill="currentColor" font-weight="700" text-anchor="middle">Prefetchable</text>
+<text x="725.0" y="206" font-size="13" fill="currentColor" font-weight="400" text-anchor="middle">0=不可预取（有副作用）</text>
+<text x="725.0" y="226" font-size="13" fill="currentColor" font-weight="400" text-anchor="middle">1=可预取（无副作用）</text>
+<rect x="800" y="128" width="190" height="110" rx="6" fill="#7c3aed" fill-opacity="0.13" stroke="#7c3aed" stroke-width="2"/>
+<text x="895.0" y="155" font-size="16" fill="#7c3aed" font-weight="700" text-anchor="middle">bits [2:1]</text>
+<text x="895.0" y="182" font-size="16.5" fill="currentColor" font-weight="700" text-anchor="middle">地址宽度 Type</text>
+<text x="895.0" y="206" font-size="13" fill="currentColor" font-weight="400" text-anchor="middle">00=32 位地址</text>
+<text x="895.0" y="226" font-size="13" fill="currentColor" font-weight="400" text-anchor="middle">10=64 位（占两槽）</text>
+<rect x="990" y="128" width="160" height="110" rx="6" fill="#0d9488" fill-opacity="0.13" stroke="#0d9488" stroke-width="2"/>
+<text x="1070.0" y="155" font-size="16" fill="#0d9488" font-weight="700" text-anchor="middle">bit [0]</text>
+<text x="1070.0" y="182" font-size="16.5" fill="currentColor" font-weight="700" text-anchor="middle">空间类型 Space</text>
+<text x="1070.0" y="206" font-size="13" fill="currentColor" font-weight="400" text-anchor="middle">0=Memory 空间</text>
+<text x="1070.0" y="226" font-size="13" fill="currentColor" font-weight="400" text-anchor="middle">1=I/O 空间（[31:2]）</text>
+<text x="50" y="282" font-size="19.5" fill="#d97706" font-weight="700" text-anchor="start">2. 探测阶段（__pci_read_base 写全 1 后读回）：硬件低 14 位硬连线为 0，直接暴露 16 KB 窗口</text>
+<rect x="50" y="298" width="430" height="86" rx="6" fill="#7c3aed" fill-opacity="0.12" stroke="#7c3aed" stroke-width="2"/>
+<text x="265" y="326" font-size="16" fill="#7c3aed" font-weight="700" text-anchor="middle">BAR1（高 32 位，bits [63:32]）</text>
+<text x="265" y="353" font-size="16" fill="currentColor" font-weight="700" text-anchor="middle">读回：0xFFFFFFFF（全部 32 位均可写）</text>
+<text x="265" y="376" font-size="13" fill="currentColor" font-weight="400" text-anchor="middle">64 位 BAR 占用相邻高槽位，不是独立 BAR</text>
+<rect x="490" y="298" width="290" height="86" rx="6" fill="#2563eb" fill-opacity="0.14" stroke="#2563eb" stroke-width="2"/>
+<text x="635" y="326" font-size="15.5" fill="#2563eb" font-weight="700" text-anchor="middle">BAR0 bits [31:14]（可写）</text>
+<text x="635" y="353" font-size="16" fill="currentColor" font-weight="700" text-anchor="middle">读回全 1：0xFFFFC___</text>
+<text x="635" y="376" font-size="13" fill="currentColor" font-weight="400" text-anchor="middle">接收软件分配的窗口基址</text>
+<rect x="780" y="298" width="220" height="86" rx="6" fill="#b91c1c" fill-opacity="0.14" stroke="#b91c1c" stroke-width="2"/>
+<text x="890" y="326" font-size="15.5" fill="#b91c1c" font-weight="700" text-anchor="middle">bits [13:4]（硬连线 0）</text>
+<text x="890" y="353" font-size="16" fill="currentColor" font-weight="700" text-anchor="middle">写 1 仍读 0：00...0</text>
+<text x="890" y="376" font-size="13" fill="currentColor" font-weight="400" text-anchor="middle">锁定低 14 位＝16 KB 窗口</text>
+<rect x="1000" y="298" width="150" height="86" rx="6" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="2"/>
+<text x="1075" y="326" font-size="15.5" fill="#0d9488" font-weight="700" text-anchor="middle">bits [3:0]</text>
+<text x="1075" y="353" font-size="16" fill="currentColor" font-weight="700" text-anchor="middle">0x4 (0100b)</text>
+<text x="1075" y="376" font-size="13" fill="currentColor" font-weight="400" text-anchor="middle">64位 非预取 Mem</text>
+<rect x="50" y="396" width="1100" height="56" rx="6" fill="#d97706" fill-opacity="0.1" stroke="#d97706" stroke-width="2"/>
+<text x="600" y="420" font-size="16" fill="#d97706" font-weight="700" text-anchor="middle">清低 4 位属性得 64 位地址掩码 0xFFFFFFFF_FFFFC000  →  取反加 1：~0xFFFFFFFF_FFFFC000 + 1 = 0x4000 = 16,384 B（16 KB）</text>
+<text x="600" y="444" font-size="14.5" fill="currentColor" font-weight="400" text-anchor="middle">最低可写位为 bit 14（2¹⁴ = 16 KB），因此该 BAR 的分配基地址天然必须按 16 KB 对齐（低 14 位必为 0）</text>
+<text x="50" y="492" font-size="19.5" fill="#15803d" font-weight="700" text-anchor="start">3. 分配写回阶段（pci_std_update_resource 写入基址 0x00000000_F4000000）：窗口正式生效</text>
+<rect x="50" y="508" width="430" height="80" rx="6" fill="#7c3aed" fill-opacity="0.1" stroke="#7c3aed" stroke-width="2"/>
+<text x="265" y="536" font-size="18" fill="#7c3aed" font-weight="700" text-anchor="middle">BAR1 写回：0x00000000</text>
+<text x="265" y="566" font-size="14.5" fill="currentColor" font-weight="400" text-anchor="middle">PCI 域 64 位基地址高 32 位 [63:32]</text>
+<rect x="490" y="508" width="660" height="80" rx="6" fill="#15803d" fill-opacity="0.12" stroke="#15803d" stroke-width="2"/>
+<text x="820" y="536" font-size="18" fill="#15803d" font-weight="700" text-anchor="middle">BAR0 写回：0xF4000004（基地址 0xF4000000 ＋ 只读属性 0x4）</text>
+<text x="820" y="566" font-size="14.5" fill="currentColor" font-weight="400" text-anchor="middle">低 4 位硬件只读保留原值 0x4；有效 MMIO 窗口为 [0xF4000000, 0xF4003FFF]</text>
+<rect x="50" y="606" width="1100" height="92" rx="6" fill="#2563eb" fill-opacity="0.1" stroke="#2563eb" stroke-width="2"/>
+<text x="600" y="636" font-size="17.5" fill="#2563eb" font-weight="700" text-anchor="middle">衔接 10.1 事务页：NVMe 的 VS 寄存器在窗口偏移 0x08 处  →  PCI 域目标地址 = 0xF4000000 + 0x08 = 0xF4000008</text>
+<text x="600" y="668" font-size="15.5" fill="currentColor" font-weight="700" text-anchor="middle">软件铁律：BAR 原始值（PCI 域总线地址）≠ CPU 物理资源地址 ≠ 内核虚拟地址；驱动应经 pci_resource_start() 与 pci_iomap() 访问</text>
 </svg>

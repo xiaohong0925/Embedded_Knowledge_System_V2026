@@ -1,89 +1,153 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 650" style="max-width:1100px;width:100%">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" style="max-width:1200px;width:100%">
 <title>10.2-pcie-config-space</title>
-<text x="550" y="38" font-size="28" fill="currentColor" font-weight="700" text-anchor="middle">每个 PCIe Function 的配置空间：4 KB</text>
-<text x="550" y="70" font-size="18" fill="currentColor" font-weight="400" text-anchor="middle">偏移从该 Function 的 0x00 起算，不是 ECAM 窗口的绝对地址</text>
-<rect x="70" y="110" width="180" height="92" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="2"/>
-<text x="160.0" y="144" font-size="20" fill="currentColor" font-weight="700" text-anchor="middle">0x00～0x3F</text>
-<text x="160.0" y="176" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">64 字节标准 Header</text>
-<rect x="250" y="110" width="260" height="92" rx="5" fill="none" stroke="currentColor" stroke-width="2"/>
-<text x="380.0" y="144" font-size="20" fill="currentColor" font-weight="700" text-anchor="middle">0x40～0xFF</text>
-<text x="380.0" y="176" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">传统 Capability 区</text>
-<rect x="510" y="110" width="520" height="92" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="2"/>
-<text x="770.0" y="144" font-size="20" fill="currentColor" font-weight="700" text-anchor="middle">0x100～0xFFF</text>
-<text x="770.0" y="176" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">Extended Capability 区</text>
-<text x="70" y="254" font-size="23" fill="currentColor" font-weight="700" text-anchor="start">Type 0 Header：Endpoint 等普通 Function</text>
-<text x="590" y="254" font-size="23" fill="currentColor" font-weight="700" text-anchor="start">Type 1 Header：Root Port／Switch 端口等桥</text>
-<rect x="70" y="280" width="440" height="320" rx="5" fill="none" stroke="currentColor" stroke-width="2"/>
-<line x1="190" y1="280" x2="190" y2="315" stroke="currentColor" stroke-width="1"/>
-<text x="130" y="304" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x00</text>
-<text x="205" y="304" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">Vendor ID／Device ID</text>
-<line x1="70" y1="315" x2="510" y2="315" stroke="currentColor" stroke-width="1"/>
-<line x1="190" y1="315" x2="190" y2="350" stroke="currentColor" stroke-width="1"/>
-<text x="130" y="339" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x04</text>
-<text x="205" y="339" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">Command／Status</text>
-<line x1="70" y1="350" x2="510" y2="350" stroke="currentColor" stroke-width="1"/>
-<line x1="190" y1="350" x2="190" y2="385" stroke="currentColor" stroke-width="1"/>
-<text x="130" y="374" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x08</text>
-<text x="205" y="374" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">Revision ID／Class Code</text>
-<line x1="70" y1="385" x2="510" y2="385" stroke="currentColor" stroke-width="1"/>
-<line x1="190" y1="385" x2="190" y2="420" stroke="currentColor" stroke-width="1"/>
-<text x="130" y="409" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x0E</text>
-<text x="205" y="409" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">Header Type＝0</text>
-<line x1="70" y1="420" x2="510" y2="420" stroke="currentColor" stroke-width="1"/>
-<line x1="190" y1="420" x2="190" y2="455" stroke="currentColor" stroke-width="1"/>
-<text x="130" y="444" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x10～0x24</text>
-<text x="205" y="444" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">BAR0～BAR5</text>
-<line x1="70" y1="455" x2="510" y2="455" stroke="currentColor" stroke-width="1"/>
-<line x1="190" y1="455" x2="190" y2="490" stroke="currentColor" stroke-width="1"/>
-<text x="130" y="479" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x2C</text>
-<text x="205" y="479" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">Subsystem Vendor／Device ID</text>
-<line x1="70" y1="490" x2="510" y2="490" stroke="currentColor" stroke-width="1"/>
-<line x1="190" y1="490" x2="190" y2="525" stroke="currentColor" stroke-width="1"/>
-<text x="130" y="514" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x30</text>
-<text x="205" y="514" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">Expansion ROM Base</text>
-<line x1="70" y1="525" x2="510" y2="525" stroke="currentColor" stroke-width="1"/>
-<line x1="190" y1="525" x2="190" y2="560" stroke="currentColor" stroke-width="1"/>
-<text x="130" y="549" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x34</text>
-<text x="205" y="549" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">Capabilities Pointer</text>
-<line x1="70" y1="560" x2="510" y2="560" stroke="currentColor" stroke-width="1"/>
-<line x1="190" y1="560" x2="190" y2="595" stroke="currentColor" stroke-width="1"/>
-<text x="130" y="584" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x3C</text>
-<text x="205" y="584" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">Interrupt Line／Pin</text>
-<rect x="590" y="280" width="440" height="320" rx="5" fill="none" stroke="currentColor" stroke-width="2"/>
-<line x1="710" y1="280" x2="710" y2="315" stroke="currentColor" stroke-width="1"/>
-<text x="650" y="304" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x00</text>
-<text x="725" y="304" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">Vendor ID／Device ID</text>
-<line x1="590" y1="315" x2="1030" y2="315" stroke="currentColor" stroke-width="1"/>
-<line x1="710" y1="315" x2="710" y2="350" stroke="currentColor" stroke-width="1"/>
-<text x="650" y="339" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x04</text>
-<text x="725" y="339" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">Command／Status</text>
-<line x1="590" y1="350" x2="1030" y2="350" stroke="currentColor" stroke-width="1"/>
-<line x1="710" y1="350" x2="710" y2="385" stroke="currentColor" stroke-width="1"/>
-<text x="650" y="374" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x0E</text>
-<text x="725" y="374" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">Header Type＝1</text>
-<line x1="590" y1="385" x2="1030" y2="385" stroke="currentColor" stroke-width="1"/>
-<line x1="710" y1="385" x2="710" y2="420" stroke="currentColor" stroke-width="1"/>
-<text x="650" y="409" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x10／0x14</text>
-<text x="725" y="409" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">BAR0／BAR1</text>
-<line x1="590" y1="420" x2="1030" y2="420" stroke="currentColor" stroke-width="1"/>
-<line x1="710" y1="420" x2="710" y2="455" stroke="currentColor" stroke-width="1"/>
-<text x="650" y="444" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x18</text>
-<text x="725" y="444" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">Primary Bus Number</text>
-<line x1="590" y1="455" x2="1030" y2="455" stroke="currentColor" stroke-width="1"/>
-<line x1="710" y1="455" x2="710" y2="490" stroke="currentColor" stroke-width="1"/>
-<text x="650" y="479" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x19</text>
-<text x="725" y="479" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">Secondary Bus Number</text>
-<line x1="590" y1="490" x2="1030" y2="490" stroke="currentColor" stroke-width="1"/>
-<line x1="710" y1="490" x2="710" y2="525" stroke="currentColor" stroke-width="1"/>
-<text x="650" y="514" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x1A</text>
-<text x="725" y="514" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">Subordinate Bus Number</text>
-<line x1="590" y1="525" x2="1030" y2="525" stroke="currentColor" stroke-width="1"/>
-<line x1="710" y1="525" x2="710" y2="560" stroke="currentColor" stroke-width="1"/>
-<text x="650" y="549" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x1C～0x33</text>
-<text x="725" y="549" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">下游 I/O／Memory 窗口</text>
-<line x1="590" y1="560" x2="1030" y2="560" stroke="currentColor" stroke-width="1"/>
-<line x1="710" y1="560" x2="710" y2="595" stroke="currentColor" stroke-width="1"/>
-<text x="650" y="584" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0x3E</text>
-<text x="725" y="584" font-size="17" fill="currentColor" font-weight="400" text-anchor="start">Bridge Control</text>
-<text x="550" y="628" font-size="18" fill="currentColor" font-weight="400" text-anchor="middle">Type 0／1 Header 是配置空间布局；Type 0／1 Configuration TLP 是访问事务，二者不要混称。</text>
+<text x="600" y="40" font-size="26" fill="currentColor" font-weight="700" text-anchor="middle">每个 PCIe Function 的 4 KB 配置空间与 Type 0／Type 1 Header 对照</text>
+<text x="600" y="72" font-size="17" fill="currentColor" font-weight="400" text-anchor="middle">偏移从该 Function 自身的 0x000 起算；前 256 B 保持传统 PCI 兼容，0x100 起扩展为 PCIe 专有空间</text>
+<text x="50" y="108" font-size="20" fill="currentColor" font-weight="700" text-anchor="start">1. 4 KB（4096 字节）三段区间账本</text>
+<rect x="50" y="122" width="250" height="98" rx="6" fill="#2563eb" fill-opacity="0.13" stroke="#2563eb" stroke-width="2"/>
+<text x="175.0" y="150" font-size="17" fill="#2563eb" font-weight="700" text-anchor="middle">0x000～0x03F（64 B）</text>
+<text x="175.0" y="180" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">标准配置头 Header</text>
+<text x="175.0" y="206" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">所有设备固定偏移</text>
+<rect x="300" y="122" width="330" height="98" rx="6" fill="#d97706" fill-opacity="0.13" stroke="#d97706" stroke-width="2"/>
+<text x="465.0" y="150" font-size="17" fill="#d97706" font-weight="700" text-anchor="middle">0x040～0x0FF（192 B）</text>
+<text x="465.0" y="180" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">传统 Capability 链表区</text>
+<text x="465.0" y="206" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">PM / MSI-X / PCIe（由 0x34 串起）</text>
+<rect x="630" y="122" width="520" height="98" rx="6" fill="#7c3aed" fill-opacity="0.13" stroke="#7c3aed" stroke-width="2"/>
+<text x="890.0" y="150" font-size="17" fill="#7c3aed" font-weight="700" text-anchor="middle">0x100～0xFFF（3840 B）</text>
+<text x="890.0" y="180" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">Extended Capability 链表区</text>
+<text x="890.0" y="206" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">AER(0x0001) / SR-IOV / 16GT 等（从 0x100 起）</text>
+<line x1="50" y1="232" x2="630" y2="232" stroke="#475569" stroke-width="2"/>
+<text x="340" y="252" font-size="14.5" fill="#475569" font-weight="700" text-anchor="middle">← 前 256 字节（0x00～0xFF）：传统 PCI 兼容布局 →</text>
+<line x1="636" y1="232" x2="1150" y2="232" stroke="#7c3aed" stroke-width="2"/>
+<text x="893" y="252" font-size="14.5" fill="#7c3aed" font-weight="700" text-anchor="middle">← PCIe 新增 3840 字节（需 ECAM 访问）→</text>
+<text x="50" y="294" font-size="19.5" fill="currentColor" font-weight="700" text-anchor="start">2. 64 B 标准 Header 分叉：公共身份区（灰蓝）相同，资源与路由区（青绿 vs 紫色）各司其职</text>
+<text x="50" y="328" font-size="20" fill="#0d9488" font-weight="700" text-anchor="start">Type 0 Header：NVMe 62:00.0 等 Endpoint</text>
+<text x="630" y="328" font-size="20" fill="#7c3aed" font-weight="700" text-anchor="start">Type 1 Header：Root Port 60:01.2 等桥设备</text>
+<rect x="50" y="342" width="520" height="342" rx="6" fill="none" stroke="#0d9488" stroke-width="2"/>
+<rect x="52" y="344" width="516" height="34" rx="6" fill="#475569" fill-opacity="0.1" stroke="#475569" stroke-width="0"/>
+<line x1="158" y1="342" x2="158" y2="380" stroke="#94a3b8" stroke-width="1"/>
+<line x1="362" y1="342" x2="362" y2="380" stroke="#94a3b8" stroke-width="1"/>
+<text x="104" y="367" font-size="15" fill="#475569" font-weight="700" text-anchor="middle">0x00</text>
+<text x="168" y="367" font-size="14.5" fill="currentColor" font-weight="700" text-anchor="start">Vendor ID／Device ID</text>
+<text x="372" y="367" font-size="13.5" fill="#475569" font-weight="400" text-anchor="start">0x1234 / 0x5678</text>
+<rect x="52" y="382" width="516" height="34" rx="6" fill="#475569" fill-opacity="0.1" stroke="#475569" stroke-width="0"/>
+<line x1="50" y1="380" x2="570" y2="380" stroke="#94a3b8" stroke-width="1"/>
+<line x1="158" y1="380" x2="158" y2="418" stroke="#94a3b8" stroke-width="1"/>
+<line x1="362" y1="380" x2="362" y2="418" stroke="#94a3b8" stroke-width="1"/>
+<text x="104" y="405" font-size="15" fill="#475569" font-weight="700" text-anchor="middle">0x04</text>
+<text x="168" y="405" font-size="14.5" fill="currentColor" font-weight="700" text-anchor="start">Command／Status</text>
+<text x="372" y="405" font-size="13.5" fill="#475569" font-weight="400" text-anchor="start">Mem+ BusMaster+ / Cap=1</text>
+<rect x="52" y="420" width="516" height="34" rx="6" fill="#475569" fill-opacity="0.1" stroke="#475569" stroke-width="0"/>
+<line x1="50" y1="418" x2="570" y2="418" stroke="#94a3b8" stroke-width="1"/>
+<line x1="158" y1="418" x2="158" y2="456" stroke="#94a3b8" stroke-width="1"/>
+<line x1="362" y1="418" x2="362" y2="456" stroke="#94a3b8" stroke-width="1"/>
+<text x="104" y="443" font-size="15" fill="#475569" font-weight="700" text-anchor="middle">0x08</text>
+<text x="168" y="443" font-size="14.5" fill="currentColor" font-weight="700" text-anchor="start">Revision ID／Class Code</text>
+<text x="372" y="443" font-size="13.5" fill="#475569" font-weight="400" text-anchor="start">Class=0x010802 (NVMe)</text>
+<rect x="52" y="458" width="516" height="34" rx="6" fill="#2563eb" fill-opacity="0.1" stroke="#2563eb" stroke-width="0"/>
+<line x1="50" y1="456" x2="570" y2="456" stroke="#94a3b8" stroke-width="1"/>
+<line x1="158" y1="456" x2="158" y2="494" stroke="#94a3b8" stroke-width="1"/>
+<line x1="362" y1="456" x2="362" y2="494" stroke="#94a3b8" stroke-width="1"/>
+<text x="104" y="481" font-size="15" fill="#2563eb" font-weight="700" text-anchor="middle">0x0E</text>
+<text x="168" y="481" font-size="14.5" fill="currentColor" font-weight="700" text-anchor="start">Header Type（低 7 位）</text>
+<text x="372" y="481" font-size="13.5" fill="#2563eb" font-weight="400" text-anchor="start">0（普通 Endpoint）</text>
+<rect x="52" y="496" width="516" height="34" rx="6" fill="#0d9488" fill-opacity="0.1" stroke="#0d9488" stroke-width="0"/>
+<line x1="50" y1="494" x2="570" y2="494" stroke="#94a3b8" stroke-width="1"/>
+<line x1="158" y1="494" x2="158" y2="532" stroke="#94a3b8" stroke-width="1"/>
+<line x1="362" y1="494" x2="362" y2="532" stroke="#94a3b8" stroke-width="1"/>
+<text x="104" y="519" font-size="15" fill="#0d9488" font-weight="700" text-anchor="middle">0x10～0x24</text>
+<text x="168" y="519" font-size="14.5" fill="currentColor" font-weight="700" text-anchor="start">BAR0～BAR5（6×32位）</text>
+<text x="372" y="519" font-size="13.5" fill="#0d9488" font-weight="400" text-anchor="start">BAR0+1=64位 16KB 窗口</text>
+<rect x="52" y="534" width="516" height="34" rx="6" fill="#0d9488" fill-opacity="0.1" stroke="#0d9488" stroke-width="0"/>
+<line x1="50" y1="532" x2="570" y2="532" stroke="#94a3b8" stroke-width="1"/>
+<line x1="158" y1="532" x2="158" y2="570" stroke="#94a3b8" stroke-width="1"/>
+<line x1="362" y1="532" x2="362" y2="570" stroke="#94a3b8" stroke-width="1"/>
+<text x="104" y="557" font-size="15" fill="#0d9488" font-weight="700" text-anchor="middle">0x2C</text>
+<text x="168" y="557" font-size="14.5" fill="currentColor" font-weight="700" text-anchor="start">Subsystem Vendor／ID</text>
+<text x="372" y="557" font-size="13.5" fill="#0d9488" font-weight="400" text-anchor="start">板卡/子系统二级身份</text>
+<rect x="52" y="572" width="516" height="34" rx="6" fill="#0d9488" fill-opacity="0.1" stroke="#0d9488" stroke-width="0"/>
+<line x1="50" y1="570" x2="570" y2="570" stroke="#94a3b8" stroke-width="1"/>
+<line x1="158" y1="570" x2="158" y2="608" stroke="#94a3b8" stroke-width="1"/>
+<line x1="362" y1="570" x2="362" y2="608" stroke="#94a3b8" stroke-width="1"/>
+<text x="104" y="595" font-size="15" fill="#0d9488" font-weight="700" text-anchor="middle">0x30</text>
+<text x="168" y="595" font-size="14.5" fill="currentColor" font-weight="700" text-anchor="start">Expansion ROM Base</text>
+<text x="372" y="595" font-size="13.5" fill="#0d9488" font-weight="400" text-anchor="start">可选启动固件 ROM 地址</text>
+<rect x="52" y="610" width="516" height="34" rx="6" fill="#d97706" fill-opacity="0.1" stroke="#d97706" stroke-width="0"/>
+<line x1="50" y1="608" x2="570" y2="608" stroke="#94a3b8" stroke-width="1"/>
+<line x1="158" y1="608" x2="158" y2="646" stroke="#94a3b8" stroke-width="1"/>
+<line x1="362" y1="608" x2="362" y2="646" stroke="#94a3b8" stroke-width="1"/>
+<text x="104" y="633" font-size="15" fill="#d97706" font-weight="700" text-anchor="middle">0x34</text>
+<text x="168" y="633" font-size="14.5" fill="currentColor" font-weight="700" text-anchor="start">Capabilities Pointer</text>
+<text x="372" y="633" font-size="13.5" fill="#d97706" font-weight="400" text-anchor="start">指向 0x40 首节点</text>
+<rect x="52" y="648" width="516" height="34" rx="6" fill="#475569" fill-opacity="0.1" stroke="#475569" stroke-width="0"/>
+<line x1="50" y1="646" x2="570" y2="646" stroke="#94a3b8" stroke-width="1"/>
+<line x1="158" y1="646" x2="158" y2="684" stroke="#94a3b8" stroke-width="1"/>
+<line x1="362" y1="646" x2="362" y2="684" stroke="#94a3b8" stroke-width="1"/>
+<text x="104" y="671" font-size="15" fill="#475569" font-weight="700" text-anchor="middle">0x3C</text>
+<text x="168" y="671" font-size="14.5" fill="currentColor" font-weight="700" text-anchor="start">Interrupt Line／Pin</text>
+<text x="372" y="671" font-size="13.5" fill="#475569" font-weight="400" text-anchor="start">传统 INTx 兼容信息</text>
+<rect x="630" y="342" width="520" height="342" rx="6" fill="none" stroke="#7c3aed" stroke-width="2"/>
+<rect x="632" y="344" width="516" height="34" rx="6" fill="#475569" fill-opacity="0.1" stroke="#475569" stroke-width="0"/>
+<line x1="738" y1="342" x2="738" y2="380" stroke="#94a3b8" stroke-width="1"/>
+<line x1="942" y1="342" x2="942" y2="380" stroke="#94a3b8" stroke-width="1"/>
+<text x="684" y="367" font-size="15" fill="#475569" font-weight="700" text-anchor="middle">0x00</text>
+<text x="748" y="367" font-size="14.5" fill="currentColor" font-weight="700" text-anchor="start">Vendor ID／Device ID</text>
+<text x="952" y="367" font-size="13.5" fill="#475569" font-weight="400" text-anchor="start">桥芯片厂商与设备 ID</text>
+<rect x="632" y="382" width="516" height="34" rx="6" fill="#475569" fill-opacity="0.1" stroke="#475569" stroke-width="0"/>
+<line x1="630" y1="380" x2="1150" y2="380" stroke="#94a3b8" stroke-width="1"/>
+<line x1="738" y1="380" x2="738" y2="418" stroke="#94a3b8" stroke-width="1"/>
+<line x1="942" y1="380" x2="942" y2="418" stroke="#94a3b8" stroke-width="1"/>
+<text x="684" y="405" font-size="15" fill="#475569" font-weight="700" text-anchor="middle">0x04</text>
+<text x="748" y="405" font-size="14.5" fill="currentColor" font-weight="700" text-anchor="start">Command／Status</text>
+<text x="952" y="405" font-size="13.5" fill="#475569" font-weight="400" text-anchor="start">桥自身解码与主控使能</text>
+<rect x="632" y="420" width="516" height="34" rx="6" fill="#475569" fill-opacity="0.1" stroke="#475569" stroke-width="0"/>
+<line x1="630" y1="418" x2="1150" y2="418" stroke="#94a3b8" stroke-width="1"/>
+<line x1="738" y1="418" x2="738" y2="456" stroke="#94a3b8" stroke-width="1"/>
+<line x1="942" y1="418" x2="942" y2="456" stroke="#94a3b8" stroke-width="1"/>
+<text x="684" y="443" font-size="15" fill="#475569" font-weight="700" text-anchor="middle">0x08</text>
+<text x="748" y="443" font-size="14.5" fill="currentColor" font-weight="700" text-anchor="start">Revision ID／Class Code</text>
+<text x="952" y="443" font-size="13.5" fill="#475569" font-weight="400" text-anchor="start">0x060400 (PCI 桥类别)</text>
+<rect x="632" y="458" width="516" height="34" rx="6" fill="#2563eb" fill-opacity="0.1" stroke="#2563eb" stroke-width="0"/>
+<line x1="630" y1="456" x2="1150" y2="456" stroke="#94a3b8" stroke-width="1"/>
+<line x1="738" y1="456" x2="738" y2="494" stroke="#94a3b8" stroke-width="1"/>
+<line x1="942" y1="456" x2="942" y2="494" stroke="#94a3b8" stroke-width="1"/>
+<text x="684" y="481" font-size="15" fill="#2563eb" font-weight="700" text-anchor="middle">0x0E</text>
+<text x="748" y="481" font-size="14.5" fill="currentColor" font-weight="700" text-anchor="start">Header Type（低 7 位）</text>
+<text x="952" y="481" font-size="13.5" fill="#2563eb" font-weight="400" text-anchor="start">1（PCI-to-PCI 桥）</text>
+<rect x="632" y="496" width="516" height="34" rx="6" fill="#0d9488" fill-opacity="0.1" stroke="#0d9488" stroke-width="0"/>
+<line x1="630" y1="494" x2="1150" y2="494" stroke="#94a3b8" stroke-width="1"/>
+<line x1="738" y1="494" x2="738" y2="532" stroke="#94a3b8" stroke-width="1"/>
+<line x1="942" y1="494" x2="942" y2="532" stroke="#94a3b8" stroke-width="1"/>
+<text x="684" y="519" font-size="15" fill="#0d9488" font-weight="700" text-anchor="middle">0x10／0x14</text>
+<text x="748" y="519" font-size="14.5" fill="currentColor" font-weight="700" text-anchor="start">BAR0／BAR1（仅 2 个）</text>
+<text x="952" y="519" font-size="13.5" fill="#0d9488" font-weight="400" text-anchor="start">桥自身可选控制寄存器</text>
+<rect x="632" y="534" width="516" height="34" rx="6" fill="#7c3aed" fill-opacity="0.1" stroke="#7c3aed" stroke-width="0"/>
+<line x1="630" y1="532" x2="1150" y2="532" stroke="#94a3b8" stroke-width="1"/>
+<line x1="738" y1="532" x2="738" y2="570" stroke="#94a3b8" stroke-width="1"/>
+<line x1="942" y1="532" x2="942" y2="570" stroke="#94a3b8" stroke-width="1"/>
+<text x="684" y="557" font-size="15" fill="#7c3aed" font-weight="700" text-anchor="middle">0x18～0x1A</text>
+<text x="748" y="557" font-size="14.5" fill="currentColor" font-weight="700" text-anchor="start">Primary／Sec／Sub Bus</text>
+<text x="952" y="557" font-size="13.5" fill="#7c3aed" font-weight="400" text-anchor="start">0x60 / 0x62 / 0x62</text>
+<rect x="632" y="572" width="516" height="34" rx="6" fill="#7c3aed" fill-opacity="0.1" stroke="#7c3aed" stroke-width="0"/>
+<line x1="630" y1="570" x2="1150" y2="570" stroke="#94a3b8" stroke-width="1"/>
+<line x1="738" y1="570" x2="738" y2="608" stroke="#94a3b8" stroke-width="1"/>
+<line x1="942" y1="570" x2="942" y2="608" stroke="#94a3b8" stroke-width="1"/>
+<text x="684" y="595" font-size="15" fill="#7c3aed" font-weight="700" text-anchor="middle">0x1C～0x33</text>
+<text x="748" y="595" font-size="14.5" fill="currentColor" font-weight="700" text-anchor="start">下游 I/O 与 Memory 窗口</text>
+<text x="952" y="595" font-size="13.5" fill="#7c3aed" font-weight="400" text-anchor="start">0xF4000000~0xF40FFFFF</text>
+<rect x="632" y="610" width="516" height="34" rx="6" fill="#d97706" fill-opacity="0.1" stroke="#d97706" stroke-width="0"/>
+<line x1="630" y1="608" x2="1150" y2="608" stroke="#94a3b8" stroke-width="1"/>
+<line x1="738" y1="608" x2="738" y2="646" stroke="#94a3b8" stroke-width="1"/>
+<line x1="942" y1="608" x2="942" y2="646" stroke="#94a3b8" stroke-width="1"/>
+<text x="684" y="633" font-size="15" fill="#d97706" font-weight="700" text-anchor="middle">0x34</text>
+<text x="748" y="633" font-size="14.5" fill="currentColor" font-weight="700" text-anchor="start">Capabilities Pointer</text>
+<text x="952" y="633" font-size="13.5" fill="#d97706" font-weight="400" text-anchor="start">指向桥的 Capability 链</text>
+<rect x="632" y="648" width="516" height="34" rx="6" fill="#7c3aed" fill-opacity="0.1" stroke="#7c3aed" stroke-width="0"/>
+<line x1="630" y1="646" x2="1150" y2="646" stroke="#94a3b8" stroke-width="1"/>
+<line x1="738" y1="646" x2="738" y2="684" stroke="#94a3b8" stroke-width="1"/>
+<line x1="942" y1="646" x2="942" y2="684" stroke="#94a3b8" stroke-width="1"/>
+<text x="684" y="671" font-size="15" fill="#7c3aed" font-weight="700" text-anchor="middle">0x3C／0x3E</text>
+<text x="748" y="671" font-size="14.5" fill="currentColor" font-weight="700" text-anchor="start">INTx 与 Bridge Control</text>
+<text x="952" y="671" font-size="13.5" fill="#7c3aed" font-weight="400" text-anchor="start">下游复位/转发控制位</text>
+<rect x="50" y="704" width="1100" height="40" rx="6" fill="#b91c1c" fill-opacity="0.1" stroke="#b91c1c" stroke-width="2"/>
+<text x="600" y="730" font-size="16" fill="#b91c1c" font-weight="700" text-anchor="middle">易混红线：Header Type 0／1 是配置空间前 64 B 的寄存器排版；Type 0／1 Configuration TLP 是线上包路由类型，二者属于不同维度。</text>
 </svg>

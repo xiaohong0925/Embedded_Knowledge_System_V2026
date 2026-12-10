@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PCIe ECAM 地址拼装与 DFS 枚举动态沙盘</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:#ffffff;--panel:#f6f8fa;--panel2:#eef2f7;--text:#1f2328;--muted:#57606a;--line:#cbd5e1;
+  --blue:#2563eb;--blue-bg:#dbeafe;--blue-border:#60a5fa;
+  --teal:#0d9488;--teal-bg:#ccfbf1;--teal-border:#2dd4bf;
+  --amber:#d97706;--amber-bg:#fef3c7;--amber-border:#fbbf24;
+  --purple:#7c3aed;--purple-bg:#ede9fe;--purple-border:#a78bfa;
+  --green:#15803d;--green-bg:#dcfce7;--green-border:#4ade80;
+  --red:#b91c1c;--red-bg:#fee2e2;
+}
+@media(prefers-color-scheme:dark){
+  :root{
+    --bg:#0d1117;--panel:#161b22;--panel2:#1f2733;--text:#e6edf3;--muted:#8b949e;--line:#30363d;
+    --blue:#58a6ff;--blue-bg:#13233a;--blue-border:#1f6feb;
+    --teal:#39d353;--teal-bg:#122d25;--teal-border:#2ea043;
+    --amber:#e3b341;--amber-bg:#34260f;--amber-border:#9e6a03;
+    --purple:#bc8cff;--purple-bg:#271c3a;--purple-border:#8957e5;
+    --green:#56d364;--green-bg:#122d1f;--green-border:#238636;
+    --red:#ff7b72;--red-bg:#381619;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:var(--bg);color:var(--text);font:14px/1.55 system-ui,"Microsoft YaHei",sans-serif}
+.tabs{display:flex;gap:8px;border-bottom:2px solid var(--line);padding-bottom:10px;margin-bottom:14px;flex-wrap:wrap}
+.tab-btn{border:1px solid var(--line);background:var(--panel);color:var(--text);padding:7px 14px;border-radius:6px;font-weight:600;cursor:pointer;font-size:14px}
+.tab-btn.active{background:var(--blue);color:#fff;border-color:var(--blue)}
+.tab-pane{display:none}
+.tab-pane.active{display:block}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+button.ctrl{border:1px solid var(--line);background:var(--panel);color:var(--text);padding:5px 12px;border-radius:5px;cursor:pointer;font-size:13px}
+button.ctrl:hover:not(:disabled){border-color:var(--blue);color:var(--blue)}
+button.ctrl:disabled{opacity:.45;cursor:default}
+.progress{display:flex;align-items:center;gap:10px;flex:1;min-width:200px}
+.track{height:7px;background:var(--panel2);border-radius:99px;overflow:hidden;flex:1}
+.fill{height:100%;background:var(--blue);width:12.5%;transition:width .25s}
+.badge{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:600}
+.b-blue{background:var(--blue-bg);color:var(--blue);border:1px solid var(--blue-border)}
+.b-teal{background:var(--teal-bg);color:var(--teal);border:1px solid var(--teal-border)}
+.b-amber{background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber-border)}
+.b-purple{background:var(--purple-bg);color:var(--purple);border:1px solid var(--purple-border)}
+.b-green{background:var(--green-bg);color:var(--green);border:1px solid var(--green-border)}
+.b-red{background:var(--red-bg);color:var(--red)}
+.dfs-grid{display:grid;grid-template-columns:1.25fr 1fr;gap:12px}
+.card{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:12px}
+.card h3{margin:0 0 8px;font-size:15px;display:flex;justify-content:space-between;align-items:center}
+.tree-node{border:1.5px solid var(--line);background:var(--bg);border-radius:7px;padding:8px 10px;margin:7px 0;transition:all .2s}
+.tree-node.indent-1{margin-left:20px}
+.tree-node.indent-2{margin-left:40px}
+.tree-node.active{border-color:var(--blue);background:var(--blue-bg);box-shadow:0 0 0 2px var(--blue-border)}
+.tree-node.empty{border-style:dashed;opacity:.82}
+.tree-node.ready{border-color:var(--green-border);background:var(--green-bg)}
+.node-title{font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:6px}
+.node-sub{font-size:12.5px;color:var(--muted);margin-top:3px;font-family:ui-monospace,Consolas,monospace}
+.tlp-box{margin-top:10px;padding:10px 12px;border-radius:7px;background:var(--panel2);border-left:4px solid var(--amber);font-family:ui-monospace,Consolas,monospace;font-size:13px}
+.obj-item{border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:7px 10px;margin-bottom:7px;font-size:13px}
+.obj-item.highlight{border-color:var(--purple-border);background:var(--purple-bg)}
+.explain-bar{margin-top:10px;padding:10px 12px;border-radius:7px;background:var(--blue-bg);border-left:4px solid var(--blue);font-size:13.5px}
+
+/* Tab 2 ECAM calculator */
+.calc-inputs{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:12px}
+.field-ctrl{border:1px solid var(--line);background:var(--panel);border-radius:7px;padding:8px 10px}
+.field-ctrl label{display:block;font-size:12px;font-weight:700;margin-bottom:4px}
+.field-ctrl input,.field-ctrl select{width:100%;padding:5px 7px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--text);font:600 14px ui-monospace,Consolas,monospace}
+.bit-bar{display:grid;grid-template-columns:1.2fr 1.1fr 1fr .9fr 1.3fr;gap:4px;margin:10px 0}
+.bit-seg{padding:9px 6px;border-radius:6px;text-align:center;font-family:ui-monospace,Consolas,monospace}
+.seg-base{background:var(--panel2);border:1.5px solid var(--line)}
+.seg-bus{background:var(--blue-bg);border:1.5px solid var(--blue-border);color:var(--blue)}
+.seg-dev{background:var(--teal-bg);border:1.5px solid var(--teal-border);color:var(--teal)}
+.seg-fn{background:var(--amber-bg);border:1.5px solid var(--amber-border);color:var(--amber)}
+.seg-off{background:var(--purple-bg);border:1.5px solid var(--purple-border);color:var(--purple)}
+.bit-seg .bits{font-size:11.5px;opacity:.85}
+.bit-seg .val{font-size:15px;font-weight:700;margin:3px 0}
+.bit-seg .bin{font-size:11.5px;letter-spacing:.5px}
+.formula-card{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:12px;font-family:ui-monospace,Consolas,monospace;font-size:13.5px;line-height:1.7}
+.preset-bar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+@media(max-width:760px){.dfs-grid{grid-template-columns:1fr}.calc-inputs{grid-template-columns:1fr 1fr}.bit-bar{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<div class="tabs">
+  <button class="tab-btn active" id="btn-tab-dfs" type="button">① DFS 深度优先扫描与 Type 1/0 路由步进</button>
+  <button class="tab-btn" id="btn-tab-ecam" type="button">② ECAM 256 MB 地址位段实时计算器</button>
+</div>
+
+<!-- TAB 1: DFS Enumeration Stepper -->
+<div class="tab-pane active" id="pane-dfs">
+  <div class="controls">
+    <button class="ctrl" id="dfs-prev" type="button">◀ 上一步</button>
+    <button class="ctrl" id="dfs-play" type="button">▶ 自动播放</button>
+    <button class="ctrl" id="dfs-next" type="button">下一步 ▶</button>
+    <button class="ctrl" id="dfs-reset" type="button">↺ 重置</button>
+    <div class="progress">
+      <span id="dfs-step-num" style="font-weight:700">步骤 1 / 7</span>
+      <div class="track"><div class="fill" id="dfs-fill"></div></div>
+      <span class="badge b-blue" id="dfs-phase">初始化主桥</span>
+    </div>
+  </div>
+
+  <div class="dfs-grid">
+    <div class="card">
+      <h3><span>PCIe 拓扑树与桥总线号状态</span><span class="badge b-amber" id="tlp-type-badge">尚无配置 TLP</span></h3>
+      <div id="node-rc" class="tree-node active">
+        <div class="node-title"><span>Root Complex · 根总线 Bus 0x60</span><span class="badge b-blue">Domain 0000</span></div>
+        <div class="node-sub" id="sub-rc">主控提供 pci_ops (ECAM) 与根总线范围 0x60～0xff</div>
+      </div>
+      <div id="node-rp" class="tree-node indent-1">
+        <div class="node-title"><span>Root Port 0000:60:01.2（Type 1 桥）</span><span class="badge b-purple" id="rp-bus-badge">Primary=? Sec=? Sub=?</span></div>
+        <div class="node-sub" id="sub-rp">尚未扫描：等待读取 60:01.2 偏移 0x00 与 Header Type (0x0e)</div>
+      </div>
+      <div id="node-nvme" class="tree-node indent-2">
+        <div class="node-title"><span>NVMe Endpoint 0000:62:00.0（Type 0）</span><span class="badge b-teal" id="nvme-badge">未发现</span></div>
+        <div class="node-sub" id="sub-nvme">挂在 Root Port 下游点对点链路上，等待上游桥打开 Bus 0x62</div>
+      </div>
+      <div id="node-empty" class="tree-node indent-2 empty">
+        <div class="node-title"><span>同总线空槽位 0000:62:01.0</span><span class="badge b-red" id="empty-badge">未探测</span></div>
+        <div class="node-sub" id="sub-empty">点对点链路无 Device 1，探测时观察 RC 返回值</div>
+      </div>
+      <div class="tlp-box" id="dfs-tlp">线上配置事务：等待开始扫描 Bus 0x60...</div>
+    </div>
+
+    <div class="card">
+      <h3><span>Linux v6.6 内核对象与三时点状态</span><span class="badge b-purple" id="linux-stage-badge">未进入设备模型</span></h3>
+      <div class="obj-item" id="obj-hb">
+        <strong>pci_host_bridge</strong>：保存 ECAM 访问函数与窗口资源
+      </div>
+      <div class="obj-item" id="obj-bus60">
+        <strong>pci_bus (0000:60)</strong>：<span id="txt-bus60">根总线对象建立</span>
+      </div>
+      <div class="obj-item" id="obj-rp">
+        <strong>pci_dev (60:01.2) + 子 pci_bus (0000:62)</strong>：<span id="txt-rp">尚未创建</span>
+      </div>
+      <div class="obj-item" id="obj-nvme">
+        <strong>pci_dev (62:00.0) + resource[BAR0]</strong>：<span id="txt-nvme">尚未创建</span>
+      </div>
+      <div class="obj-item" id="obj-match">
+        <strong>驱动匹配闸口 (dev-&gt;match_driver)</strong>：<span id="txt-match">未就绪</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="explain-bar" id="dfs-explain">
+    <strong>第 1 步（准备主桥与根总线）：</strong><code>pci_host_probe()</code> 创建根总线 <code>pci_bus (0000:60)</code>。此时物理链路虽然已进入 L0，但内核里还没有任何 <code>pci_dev</code>，也不知道下游 Bus 0x62 的存在。
+  </div>
+</div>
+
+<!-- TAB 2: ECAM 256MB Address Calculator -->
+<div class="tab-pane" id="pane-ecam">
+  <div class="preset-bar">
+    <span style="font-size:12.5px;color:var(--muted);align-self:center">快速代入实例：</span>
+    <button class="ctrl" type="button" data-preset="0xf0000000,0x62,0,0,0x000">主实例：读 NVMe 62:00.0 的 Vendor ID (0x00)</button>
+    <button class="ctrl" type="button" data-preset="0xf0000000,0x62,0,0,0x010">读 NVMe 62:00.0 的 BAR0 (0x10)</button>
+    <button class="ctrl" type="button" data-preset="0xf0000000,0x60,1,2,0x018">读 Root Port 60:01.2 的 Primary/Sec/Sub (0x18)</button>
+    <button class="ctrl" type="button" data-preset="0xf0000000,0x62,0,0,0x100">读 NVMe 扩展能力 AER 起点 (0x100)</button>
+  </div>
+
+  <div class="calc-inputs">
+    <div class="field-ctrl">
+      <label>ECAM_Base (平台基址)</label>
+      <select id="in-base">
+        <option value="0xf0000000">0xF0000000 (示例)</option>
+        <option value="0xe0000000">0xE0000000</option>
+        <option value="0x30000000">0x30000000</option>
+      </select>
+    </div>
+    <div class="field-ctrl" style="border-color:var(--blue-border)">
+      <label style="color:var(--blue)">Bus 号 (0～255, 8位)</label>
+      <input id="in-bus" type="number" min="0" max="255" value="98">
+      <div style="font-size:11px;color:var(--muted);margin-top:2px" id="hex-bus">十六进制: 0x62</div>
+    </div>
+    <div class="field-ctrl" style="border-color:var(--teal-border)">
+      <label style="color:var(--teal)">Device 号 (0～31, 5位)</label>
+      <input id="in-dev" type="number" min="0" max="31" value="0">
+      <div style="font-size:11px;color:var(--muted);margin-top:2px" id="hex-dev">十六进制: 0x00</div>
+    </div>
+    <div class="field-ctrl" style="border-color:var(--amber-border)">
+      <label style="color:var(--amber)">Function 号 (0～7, 3位)</label>
+      <input id="in-fn" type="number" min="0" max="7" value="0">
+      <div style="font-size:11px;color:var(--muted);margin-top:2px" id="hex-fn">十六进制: 0x0</div>
+    </div>
+    <div class="field-ctrl" style="border-color:var(--purple-border)">
+      <label style="color:var(--purple)">寄存器偏移 (0～4095, 12位)</label>
+      <input id="in-off" type="number" min="0" max="4095" step="4" value="0">
+      <div style="font-size:11px;color:var(--muted);margin-top:2px" id="hex-off">十六进制: 0x000</div>
+    </div>
+  </div>
+
+  <div class="bit-bar">
+    <div class="bit-seg seg-base">
+      <div class="bits">高位平台窗口基址</div>
+      <div class="val" id="seg-base-val">0xF0000000</div>
+      <div class="bin">ACPI MCFG / DT ranges</div>
+    </div>
+    <div class="bit-seg seg-bus">
+      <div class="bits">bits [27:20] · Bus &lt;&lt; 20</div>
+      <div class="val" id="seg-bus-val">+ 0x06200000</div>
+      <div class="bin" id="seg-bus-bin">01100010 (第 98 个 1MB)</div>
+    </div>
+    <div class="bit-seg seg-dev">
+      <div class="bits">bits [19:15] · Dev &lt;&lt; 15</div>
+      <div class="val" id="seg-dev-val">+ 0x00000000</div>
+      <div class="bin" id="seg-dev-bin">00000 (第 0 个 32KB)</div>
+    </div>
+    <div class="bit-seg seg-fn">
+      <div class="bits">bits [14:12] · Func &lt;&lt; 12</div>
+      <div class="val" id="seg-fn-val">+ 0x00000000</div>
+      <div class="bin" id="seg-fn-bin">000 (第 0 个 4KB)</div>
+    </div>
+    <div class="bit-seg seg-off">
+      <div class="bits">bits [11:0] · 4KB 内偏移</div>
+      <div class="val" id="seg-off-val">+ 0x000</div>
+      <div class="bin" id="seg-off-bin">000000000000</div>
+    </div>
+  </div>
+
+  <div class="formula-card" id="calc-summary"></div>
+</div>
+
+<noscript>
+  <p>本交互沙盘包含两部分：1. 从根总线 0000:60 发现 Root Port 60:01.2、配置 Primary=0x60/Secondary=0x62/Subordinate=0xff、将 Type 1 配置读转为 Type 0 发现 NVMe 62:00.0、空槽位返回 0xFFFFFFFF、回填 Subordinate=0x62，以及 pci_scan_device → pci_device_add(match_driver=false) → pci_bus_add_devices(match_driver=true) 三个时点；2. ECAM 28 位偏移计算器：(Bus &lt;&lt; 20) | (Device &lt;&lt; 15) | (Function &lt;&lt; 12) | Offset。</p>
+</noscript>
+
+<script>
+const $ = id => document.getElementById(id);
+
+// Tab switching
+$("btn-tab-dfs").onclick = () => {
+  $("btn-tab-dfs").classList.add("active");
+  $("btn-tab-ecam").classList.remove("active");
+  $("pane-dfs").classList.add("active");
+  $("pane-ecam").classList.remove("active");
+};
+$("btn-tab-ecam").onclick = () => {
+  $("btn-tab-ecam").classList.add("active");
+  $("btn-tab-dfs").classList.remove("active");
+  $("pane-ecam").classList.add("active");
+  $("pane-dfs").classList.remove("active");
+};
+
+// DFS Steps Data
+const dfsSteps = [
+  {
+    phase: "1. 建立根总线",
+    tlpBadge: "尚无配置 TLP",
+    activeNode: "node-rc",
+    rpBus: "Primary=? Sec=? Sub=?",
+    subRp: "尚未扫描：等待读取 60:01.2 偏移 0x00 与 Header Type (0x0e)",
+    nvmeBadge: "未发现",
+    subNvme: "挂在 Root Port 下游点对点链路上，等待上游桥打开 Bus 0x62",
+    emptyBadge: "未探测",
+    subEmpty: "点对点链路无 Device 1，探测时观察 RC 返回值",
+    tlp: "线上配置事务：主桥就绪，准备从根总线 Bus 0x60 开始按 BDF 敲门。",
+    stageBadge: "准备主桥",
+    hiObj: "obj-hb",
+    txtBus60: "已创建根 pci_bus (0000:60)",
+    txtRp: "尚未创建",
+    txtNvme: "尚未创建",
+    txtMatch: "尚无 pci_dev",
+    readyAll: false,
+    explain: "<strong>第 1 步（建立根总线 0000:60）：</strong><code>pci_host_probe()</code> 初始化主桥 <code>pci_host_bridge</code> 并建立根总线 <code>pci_bus (0000:60)</code>。此时链路虽在 L0，但内核还不知道桥和 NVMe 的存在。"
+  },
+  {
+    phase: "2. 扫出 Root Port 桥",
+    tlpBadge: "根总线配置读",
+    activeNode: "node-rp",
+    rpBus: "发现 Header Type = 1 (桥)",
+    subRp: "读 60:01.2 偏移 0x00 得有效 ID；读 0x0e 知 Header Type=1（PCI-to-PCI 桥）",
+    nvmeBadge: "未发现",
+    subNvme: "等待桥配置 Secondary 总线号后进入下游扫描",
+    emptyBadge: "未探测",
+    subEmpty: "等待进入 Bus 0x62",
+    tlp: "ECAM 偏移 = (0x60<<20)|(1<<15)|(2<<12)|0x00 = 0x0600A000 → 读回 Root Port ID 与 Type 1 Header",
+    stageBadge: "时点 1 & 2：桥入模型",
+    hiObj: "obj-rp",
+    txtBus60: "正在扫描 Bus 0x60 上的槽位...",
+    txtRp: "已创建 pci_dev(60:01.2)，device_add() 入模型，但 match_driver = false",
+    txtNvme: "尚未创建",
+    txtMatch: "match_driver = false（扫描未完成，禁止驱动提前 probe）",
+    readyAll: false,
+    explain: "<strong>第 2 步（发现 Root Port 60:01.2）：</strong>枚举器在根总线扫到 <code>60:01.2</code>，读偏移 <code>0x0e</code> 发现 <code>Header Type == 1</code>，意识到这是一座通往下游子总线的桥！"
+  },
+  {
+    phase: "3. 打开桥总线窗口",
+    tlpBadge: "配置桥 Primary/Sec/Sub",
+    activeNode: "node-rp",
+    rpBus: "Pri=0x60 | Sec=0x62 | Sub=0xFF(临时)",
+    subRp: "写入桥寄存器 0x18～0x1a：Primary=0x60，Secondary=0x62，Subordinate 临时设为 0xFF 放行探路包",
+    nvmeBadge: "待扫描",
+    subNvme: "桥转发窗口 [0x62, 0xFF] 已打开，配置请求可以穿桥而过",
+    emptyBadge: "待探测",
+    subEmpty: "位于 Bus 0x62",
+    tlp: "写 60:01.2 偏移 0x18：Primary=0x60, Secondary=0x62, Subordinate=0xFF → 创建子总线 pci_bus(0000:62)",
+    stageBadge: "深度优先递归进入子总线",
+    hiObj: "obj-rp",
+    txtBus60: "暂停根总线后续兄弟桥，优先递归进入 60:01.2 下游",
+    txtRp: "已建立子 pci_bus (0000:62)，挂在 pci_bus (0000:60) 下方",
+    txtNvme: "准备扫描 Bus 0x62",
+    txtMatch: "match_driver = false",
+    readyAll: false,
+    explain: "<strong>第 3 步（打开桥的转发范围并递归）：</strong><code>pci_scan_bridge_extend()</code> 为桥分配下游总线号 <code>Secondary = 0x62</code>，并先把 <code>Subordinate</code> 临时拉大（如 <code>0xFF</code>）。如果不先打开这个范围，发往 <code>Bus 0x62</code> 的配置包根本穿不过这座桥！"
+  },
+  {
+    phase: "4. Type 1→0 扫出 NVMe",
+    tlpBadge: "Type 1 转 Type 0 命中！",
+    activeNode: "node-nvme",
+    rpBus: "Pri=0x60 | Sec=0x62 | Sub=0xFF",
+    subRp: "收到目标 Bus=0x62 的 Type 1 请求 → 因目标 Bus == Secondary(0x62)，在下游链路上转成 Type 0！",
+    nvmeBadge: "已发现 0x1234:0x5678",
+    subNvme: "收到 Type 0 配置读，返回 0x56781234！读出 Header Type=0、Class=0x010802 并探测 16KB BAR0",
+    emptyBadge: "待探测",
+    subEmpty: "下一个探测 62:01.0",
+    tlp: "CPU 读 ECAM_Base+0x06200000 → RC 发 Type 1 (Bus=0x62) → 桥 60:01.2 转成 Type 0 → NVMe 返回 Completion(0x56781234)",
+    stageBadge: "时点 1 & 2：NVMe 入模型",
+    hiObj: "obj-nvme",
+    txtBus60: "等待子树 0000:62 扫描返回",
+    txtRp: "桥 60:01.2 执行 Type 1 → Type 0 转换",
+    txtNvme: "pci_scan_device() 创建 pci_dev(62:00.0) → pci_device_add() 入模型（match_driver=false）",
+    txtMatch: "match_driver = false（BAR0 此时只探测了 16KB 大小，尚未分配地址！）",
+    readyAll: false,
+    explain: "<strong>第 4 步（Type 1 转 Type 0 敲出 NVMe 62:00.0）：</strong>RC 发出的跨总线配置包是 <strong>Type 1</strong>；Root Port 看到目标 Bus <code>0x62</code> 刚好等于自己的 <code>Secondary (0x62)</code>，就把它剥壳转成 <strong>Type 0</strong> 发到下游链路，NVMe 应答返回 <code>0x56781234</code>！内核创建 <code>pci_dev</code>，但仍保持 <code>match_driver = false</code>。"
+  },
+  {
+    phase: "5. 空槽返回 0xFFFFFFFF",
+    tlpBadge: "无应答合成 0xFFFFFFFF",
+    activeNode: "node-empty",
+    rpBus: "Pri=0x60 | Sec=0x62 | Sub=0xFF",
+    subRp: "继续把发往 62:01.0 的请求转成 Type 0 发往下游",
+    nvmeBadge: "已发现 0x1234:0x5678",
+    subNvme: "点对点链路上只有 Device 0，忽略 Device 1 请求",
+    emptyBadge: "Vendor ID = 0xFFFF (空)",
+    subEmpty: "无人应答！RC/主桥捕获 Unsupported Request/超时，向 CPU 返回 0xFFFFFFFF，枚举器据此跳过",
+    tlp: "CPU 读 ECAM_Base+0x06208000 (62:01.0) → 无设备响应 → RC 返回 0xFFFFFFFF (Vendor ID=0xFFFF) → 判定为空槽",
+    stageBadge: "空槽跳过",
+    hiObj: "obj-nvme",
+    txtBus60: "等待子树 0000:62 扫描返回",
+    txtRp: "Bus 0x62 其余槽位均无设备",
+    txtNvme: "pci_dev(62:00.0) 是 Bus 0x62 上的唯一设备",
+    txtMatch: "match_driver = false",
+    readyAll: false,
+    explain: "<strong>第 5 步（探测空槽位返回全 1）：</strong>枚举器继续探测 <code>62:01.0</code> 时，点对点链路上没有第二个设备应答。RC／主桥按规范约定向 CPU 返回 <code>0xFFFFFFFF</code>（不是差分线被上拉电阻拉高！），内核看到 <code>Vendor ID == 0xFFFF</code> 就知道该位置为空。"
+  },
+  {
+    phase: "6. 回填桥 Subordinate",
+    tlpBadge: "收紧 Subordinate=0x62",
+    activeNode: "node-rp",
+    rpBus: "Pri=0x60 | Sec=0x62 | Sub=0x62(回填)",
+    subRp: "确认 Bus 0x62 下没有更深的桥，退回上一层，将 Subordinate 正式写为 0x62！",
+    nvmeBadge: "已发现 0x1234:0x5678",
+    subNvme: "位于桥 60:01.2 的 [0x62, 0x62] 路由范围内",
+    emptyBadge: "已跳过",
+    subEmpty: "无设备",
+    tlp: "写 60:01.2 偏移 0x1a：Subordinate Bus Number = 0x62 → 桥管辖总线范围锁定为 [0x62, 0x62]",
+    stageBadge: "DFS 回溯收口",
+    hiObj: "obj-rp",
+    txtBus60: "子树 0000:62 递归完毕，回到 Bus 0x60",
+    txtRp: "桥 60:01.2 的 Primary=0x60, Secondary=0x62, Subordinate=0x62 全部定型",
+    txtNvme: "等待全树统一分配 BAR 与桥窗口资源",
+    txtMatch: "match_driver = false",
+    readyAll: false,
+    explain: "<strong>第 6 步（回填 Subordinate Bus = 0x62）：</strong>确认 <code>Bus 0x62</code> 上没有挂 Switch 等下级桥后，递归返回，把 Root Port 的 <code>Subordinate</code> 从临时值收紧回填为 <code>0x62</code>。至此，<code>lspci -tv</code> 里看到的 <code>+-[0000:60]-+-01.2-[62]----00.0</code> 树形结构全部确定！"
+  },
+  {
+    phase: "7. 分完资源，统一匹配驱动",
+    tlpBadge: "资源就绪，放开 probe()",
+    activeNode: "ALL_READY",
+    rpBus: "Pri=0x60 | Sec=0x62 | Sub=0x62",
+    subRp: "桥 Memory 窗口已分配 (0xF4000000～0xF40FFFFF)",
+    nvmeBadge: "驱动已匹配 (nvme)",
+    subNvme: "BAR0 已分配 0xF4000000 → match_driver=true → 触发 nvme 驱动 probe()",
+    emptyBadge: "已跳过",
+    subEmpty: "无设备",
+    tlp: "全树 BAR 与桥窗口分配写回完成 → 调用 pci_bus_add_devices() → dev->match_driver = true → device_attach()",
+    stageBadge: "时点 3：发布并绑定驱动",
+    hiObj: "obj-match",
+    txtBus60: "全树扫描与资源分配完成",
+    txtRp: "桥窗口与 pcieport 驱动就绪",
+    txtNvme: "BAR0 资源就绪 (0xF4000000～0xF4003FFF)",
+    txtMatch: "pci_bus_add_devices() 将 match_driver 设为 true，调用 device_attach() 触发驱动 probe()！",
+    readyAll: true,
+    explain: "<strong>第 7 步（时点 3：统一分配资源并放开驱动匹配）：</strong>全树扫完、所有桥窗口与 NVMe BAR0 地址都分配写回后，内核才调用 <code>pci_bus_add_devices()</code>，把 <code>dev-&gt;match_driver</code> 设为 <code>true</code> 并调用 <code>device_attach()</code>。这保证了 NVMe 驱动进入 <code>probe()</code> 时，BAR0 窗口一定已经可用！"
+  }
+];
+
+let dfsIdx = 0, dfsTimer = null;
+
+function renderDfs() {
+  const s = dfsSteps[dfsIdx];
+  $("dfs-step-num").textContent = `步骤 ${dfsIdx + 1} / ${dfsSteps.length}`;
+  $("dfs-fill").style.width = `${((dfsIdx + 1) / dfsSteps.length) * 100}%`;
+  $("dfs-phase").textContent = s.phase;
+  $("tlp-type-badge").textContent = s.tlpBadge;
+  $("rp-bus-badge").textContent = s.rpBus;
+  $("sub-rp").textContent = s.subRp;
+  $("nvme-badge").textContent = s.nvmeBadge;
+  $("sub-nvme").textContent = s.subNvme;
+  $("empty-badge").textContent = s.emptyBadge;
+  $("sub-empty").textContent = s.subEmpty;
+  $("dfs-tlp").textContent = s.tlp;
+  $("linux-stage-badge").textContent = s.stageBadge;
+  $("txt-bus60").textContent = s.txtBus60;
+  $("txt-rp").textContent = s.txtRp;
+  $("txt-nvme").textContent = s.txtNvme;
+  $("txt-match").textContent = s.txtMatch;
+  $("dfs-explain").innerHTML = s.explain;
+
+  ["node-rc", "node-rp", "node-nvme", "node-empty"].forEach(id => {
+    const el = $(id);
+    el.classList.remove("active", "ready");
+    if (s.readyAll && id !== "node-empty") {
+      el.classList.add("ready");
+    } else if (s.activeNode === id) {
+      el.classList.add("active");
+    }
+  });
+
+  ["obj-hb", "obj-bus60", "obj-rp", "obj-nvme", "obj-match"].forEach(id => {
+    $(id).classList.toggle("highlight", s.hiObj === id);
+  });
+
+  $("dfs-prev").disabled = dfsIdx === 0;
+  $("dfs-next").disabled = dfsIdx === dfsSteps.length - 1;
+}
+
+function stopDfs() {
+  if (dfsTimer) {
+    clearInterval(dfsTimer);
+    dfsTimer = null;
+    $("dfs-play").textContent = "▶ 自动播放";
+  }
+}
+
+$("dfs-prev").onclick = () => { stopDfs(); if (dfsIdx > 0) { dfsIdx--; renderDfs(); } };
+$("dfs-next").onclick = () => { stopDfs(); if (dfsIdx < dfsSteps.length - 1) { dfsIdx++; renderDfs(); } };
+$("dfs-reset").onclick = () => { stopDfs(); dfsIdx = 0; renderDfs(); };
+$("dfs-play").onclick = () => {
+  if (dfsTimer) { stopDfs(); return; }
+  if (dfsIdx === dfsSteps.length - 1) { dfsIdx = 0; renderDfs(); }
+  $("dfs-play").textContent = "⏸ 暂停";
+  dfsTimer = setInterval(() => {
+    if (dfsIdx < dfsSteps.length - 1) { dfsIdx++; renderDfs(); }
+    else { stopDfs(); }
+  }, 2400);
+};
+
+// Tab 2: ECAM Calculator
+function clamp(val, min, max) {
+  const n = parseInt(val, 10);
+  if (isNaN(n)) return min;
+  return Math.max(min, Math.min(max, n));
+}
+
+function hexPad(n, width) {
+  return "0x" + (n >>> 0).toString(16).toUpperCase().padStart(width, "0");
+}
+
+function binPad(n, width) {
+  return (n >>> 0).toString(2).padStart(width, "0");
+}
+
+function updateEcam() {
+  const base = parseInt($("in-base").value, 16) >>> 0;
+  const bus = clamp($("in-bus").value, 0, 255);
+  const dev = clamp($("in-dev").value, 0, 31);
+  const fn  = clamp($("in-fn").value, 0, 7);
+  const off = clamp($("in-off").value, 0, 4095);
+
+  $("hex-bus").textContent = `十六进制: ${hexPad(bus, 2)}`;
+  $("hex-dev").textContent = `十六进制: ${hexPad(dev, 2)}`;
+  $("hex-fn").textContent  = `十六进制: 0x${fn.toString(16).toUpperCase()}`;
+  $("hex-off").textContent = `十六进制: ${hexPad(off, 3)}`;
+
+  const busShift = (bus << 20) >>> 0;
+  const devShift = (dev << 15) >>> 0;
+  const fnShift  = (fn << 12) >>> 0;
+  const ecamOff  = (busShift | devShift | fnShift | off) >>> 0;
+  const physAddr = (base + ecamOff) >>> 0;
+  const devfn    = ((dev << 3) | fn) & 0xff;
+
+  $("seg-base-val").textContent = hexPad(base, 8);
+  $("seg-bus-val").textContent  = "+ " + hexPad(busShift, 8);
+  $("seg-bus-bin").textContent  = `${binPad(bus, 8)} (${bus} × 1MB)`;
+  $("seg-dev-val").textContent  = "+ " + hexPad(devShift, 8);
+  $("seg-dev-bin").textContent  = `${binPad(dev, 5)} (${dev} × 32KB)`;
+  $("seg-fn-val").textContent   = "+ " + hexPad(fnShift, 8);
+  $("seg-fn-bin").textContent   = `${binPad(fn, 3)} (${fn} × 4KB)`;
+  $("seg-off-val").textContent  = "+ " + hexPad(off, 3);
+  $("seg-off-bin").textContent  = `${binPad(off, 12)} (字节偏移)`;
+
+  const bdfStr = `0000:${bus.toString(16).padStart(2,"0")}:${dev.toString(16).padStart(2,"0")}.${fn}`;
+  $("calc-summary").innerHTML =
+    `<div><strong>目标坐标 (Domain:BDF)：</strong><code>${bdfStr}</code> &nbsp;|&nbsp; <strong>内核打包参数 devfn：</strong><code>(Dev ${dev} &lt;&lt; 3) | Func ${fn} = ${hexPad(devfn, 2)}</code></div>` +
+    `<div><strong>28 位窗口内偏移：</strong><code>(${hexPad(bus,2)} &lt;&lt; 20) | (${hexPad(dev,2)} &lt;&lt; 15) | (0x${fn} &lt;&lt; 12) | ${hexPad(off,3)} = <strong>${hexPad(ecamOff, 8)}</strong></code>（位于 256 MB 窗口的第 ${(ecamOff / 1048576).toFixed(3)} MB 处）</div>` +
+    `<div><strong>最终 CPU MMIO 物理地址：</strong><code>${hexPad(base, 8)} + ${hexPad(ecamOff, 8)} = <span style="color:var(--blue);font-size:15.5px;font-weight:700">${hexPad(physAddr, 8)}</span></code></div>`;
+}
+
+["in-base", "in-bus", "in-dev", "in-fn", "in-off"].forEach(id => {
+  $(id).addEventListener("input", updateEcam);
+  $(id).addEventListener("change", updateEcam);
+});
+
+document.querySelectorAll("[data-preset]").forEach(btn => {
+  btn.onclick = () => {
+    const [base, bus, dev, fn, off] = btn.getAttribute("data-preset").split(",");
+    $("in-base").value = base;
+    $("in-bus").value = parseInt(bus, 16);
+    $("in-dev").value = parseInt(dev, 10);
+    $("in-fn").value  = parseInt(fn, 10);
+    $("in-off").value = parseInt(off, 16);
+    updateEcam();
+  };
+});
+
+renderDfs();
+updateEcam();
+</script>
+</body>
+</html>

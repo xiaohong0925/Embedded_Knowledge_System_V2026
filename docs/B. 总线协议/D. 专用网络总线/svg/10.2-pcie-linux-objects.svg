@@ -1,38 +1,38 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" style="max-width:1200px;width:100%">
 <title>10.2-pcie-linux-objects</title>
-<text x="600" y="42" font-size="28" fill="currentColor" font-weight="700" text-anchor="middle">Linux 扫描：对象关系与设备发布的三个时点</text>
-<text x="600" y="76" font-size="19" fill="currentColor" font-weight="400" text-anchor="middle">对象建立、资源处理和驱动匹配是不同阶段</text>
-<text x="45" y="126" font-size="23" fill="currentColor" font-weight="700" text-anchor="start">对象与父子关系</text>
-<rect x="45" y="155" width="510" height="100" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="2"/>
-<text x="300" y="190" font-size="23" fill="currentColor" font-weight="700" text-anchor="middle">pci_host_bridge</text>
-<text x="300" y="224" font-size="17" fill="currentColor" font-weight="400" text-anchor="middle">配置访问操作／总线号／资源窗口</text>
-<text x="300" y="292" font-size="28" fill="currentColor" font-weight="700" text-anchor="middle">↓</text>
-<rect x="75" y="320" width="450" height="90" rx="5" fill="none" stroke="currentColor" stroke-width="2"/>
-<text x="300" y="353" font-size="22" fill="currentColor" font-weight="700" text-anchor="middle">pci_bus：0000:60</text>
-<text x="300" y="385" font-size="17" fill="currentColor" font-weight="400" text-anchor="middle">根总线</text>
-<text x="300" y="444" font-size="19" fill="currentColor" font-weight="400" text-anchor="middle">↓ 发现 Root Port 60:01.2</text>
-<rect x="75" y="475" width="450" height="95" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="2"/>
-<text x="300" y="508" font-size="22" fill="currentColor" font-weight="700" text-anchor="middle">pci_bus：0000:62</text>
-<text x="300" y="541" font-size="17" fill="currentColor" font-weight="400" text-anchor="middle">Secondary＝Subordinate＝0x62</text>
-<text x="300" y="604" font-size="19" fill="currentColor" font-weight="400" text-anchor="middle">↓ 发现 NVMe 62:00.0</text>
-<rect x="75" y="630" width="450" height="92" rx="5" fill="none" stroke="currentColor" stroke-width="2"/>
-<text x="300" y="661" font-size="21" fill="currentColor" font-weight="700" text-anchor="middle">pci_dev＋struct resource</text>
-<text x="300" y="695" font-size="17" fill="currentColor" font-weight="400" text-anchor="middle">BAR0：0xF4000000～0xF4003FFF</text>
-<text x="650" y="126" font-size="23" fill="currentColor" font-weight="700" text-anchor="start">时间与状态变化</text>
-<rect x="640" y="165" width="520" height="135" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="2"/>
-<text x="665" y="199" font-size="21" fill="currentColor" font-weight="700" text-anchor="start">时点 1：发现对象</text>
-<text x="665" y="233" font-size="19" fill="currentColor" font-weight="400" text-anchor="start">pci_scan_device()</text>
-<text x="665" y="267" font-size="16" fill="currentColor" font-weight="400" text-anchor="start">分配并初始化 pci_dev，读取 ID／Header／BAR</text>
-<text x="900" y="315" font-size="25" fill="currentColor" font-weight="700" text-anchor="middle">↓</text>
-<rect x="640" y="330" width="520" height="135" rx="5" fill="none" stroke="currentColor" stroke-width="2"/>
-<text x="665" y="364" font-size="21" fill="currentColor" font-weight="700" text-anchor="start">时点 2：加入设备模型</text>
-<text x="665" y="398" font-size="19" fill="currentColor" font-weight="400" text-anchor="start">pci_device_add()</text>
-<text x="665" y="432" font-size="16" fill="currentColor" font-weight="400" text-anchor="start">初始化 Capability，device_add()；match_driver=false</text>
-<text x="900" y="480" font-size="25" fill="currentColor" font-weight="700" text-anchor="middle">↓</text>
-<rect x="640" y="495" width="520" height="135" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="2"/>
-<text x="665" y="529" font-size="21" fill="currentColor" font-weight="700" text-anchor="start">时点 3：发布并尝试匹配</text>
-<text x="665" y="563" font-size="19" fill="currentColor" font-weight="400" text-anchor="start">pci_bus_add_devices()</text>
-<text x="665" y="597" font-size="16" fill="currentColor" font-weight="400" text-anchor="start">资源处理后创建 sysfs，设置匹配条件并调用 device_attach()</text>
-<rect x="640" y="655" width="520" height="67" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="2"/>
-<text x="900" y="695" font-size="18" fill="currentColor" font-weight="700" text-anchor="middle">加入设备模型 ≠ 资源已分配 ≠ 驱动已绑定</text>
+<text x="600" y="42" font-size="28" fill="currentColor" font-weight="700" text-anchor="middle">Linux 扫描：四类内核对象关系与设备发布的三个时点</text>
+<text x="600" y="76" font-size="19" fill="currentColor" font-weight="400" text-anchor="middle">边扫描边建对象（match_driver=false），全树资源就绪后才统一触发驱动匹配</text>
+<text x="45" y="126" font-size="23" fill="currentColor" font-weight="700" text-anchor="start">内核对象与父子树关系</text>
+<rect x="45" y="155" width="510" height="100" rx="6" fill="#475569" fill-opacity="0.13" stroke="#475569" stroke-width="2"/>
+<text x="300" y="190" font-size="22" fill="currentColor" font-weight="700" text-anchor="middle">pci_host_bridge（主桥对象）</text>
+<text x="300" y="224" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">保存 ECAM 配置访问操作（pci_ops）／总线号／地址窗口</text>
+<text x="300" y="292" font-size="28" fill="#2563eb" font-weight="700" text-anchor="middle">↓</text>
+<rect x="75" y="320" width="450" height="90" rx="6" fill="#2563eb" fill-opacity="0.13" stroke="#2563eb" stroke-width="2"/>
+<text x="300" y="353" font-size="22" fill="#2563eb" font-weight="700" text-anchor="middle">pci_bus：0000:60（根总线）</text>
+<text x="300" y="385" font-size="17" fill="currentColor" font-weight="400" text-anchor="middle">从 Bus 0x60 开始按 BDF 扫描</text>
+<text x="300" y="444" font-size="18" fill="#7c3aed" font-weight="700" text-anchor="middle">↓ 扫出 Root Port 60:01.2（Header Type=1，桥）</text>
+<rect x="75" y="475" width="450" height="95" rx="6" fill="#7c3aed" fill-opacity="0.13" stroke="#7c3aed" stroke-width="2"/>
+<text x="300" y="508" font-size="22" fill="#7c3aed" font-weight="700" text-anchor="middle">子 pci_bus：0000:62</text>
+<text x="300" y="541" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">桥寄存器：Primary=0x60，Secondary=Subordinate=0x62</text>
+<text x="300" y="604" font-size="18" fill="#0d9488" font-weight="700" text-anchor="middle">↓ Type 1 转 Type 0 扫出 NVMe 62:00.0</text>
+<rect x="75" y="630" width="450" height="92" rx="6" fill="#0d9488" fill-opacity="0.13" stroke="#0d9488" stroke-width="2"/>
+<text x="300" y="661" font-size="21" fill="#0d9488" font-weight="700" text-anchor="middle">pci_dev (62:00.0) ＋ struct resource</text>
+<text x="300" y="695" font-size="17" fill="currentColor" font-weight="400" text-anchor="middle">BAR0：0xF4000000～0xF4003FFF（16 KB）</text>
+<text x="640" y="126" font-size="23" fill="currentColor" font-weight="700" text-anchor="start">单个 pci_dev 从发现到匹配驱动的三个时点</text>
+<rect x="640" y="165" width="520" height="135" rx="6" fill="#2563eb" fill-opacity="0.13" stroke="#2563eb" stroke-width="2"/>
+<text x="665" y="199" font-size="21" fill="#2563eb" font-weight="700" text-anchor="start">时点 1：扫描并创建对象</text>
+<text x="665" y="233" font-size="19" fill="currentColor" font-weight="700" text-anchor="start">pci_scan_device()</text>
+<text x="665" y="267" font-size="15.5" fill="currentColor" font-weight="400" text-anchor="start">读 0x00 得有效 ID → 分配 pci_dev → 探测 Header 与 BAR 大小</text>
+<text x="900" y="317" font-size="25" fill="#2563eb" font-weight="700" text-anchor="middle">↓</text>
+<rect x="640" y="330" width="520" height="135" rx="6" fill="#d97706" fill-opacity="0.13" stroke="#d97706" stroke-width="2"/>
+<text x="665" y="364" font-size="21" fill="#d97706" font-weight="700" text-anchor="start">时点 2：入模型但拦住驱动</text>
+<text x="665" y="398" font-size="19" fill="currentColor" font-weight="700" text-anchor="start">pci_device_add()</text>
+<text x="665" y="432" font-size="15.5" fill="currentColor" font-weight="400" text-anchor="start">初始化 Capability，调 device_add()；保持 match_driver = false！</text>
+<text x="900" y="482" font-size="25" fill="#d97706" font-weight="700" text-anchor="middle">↓</text>
+<rect x="640" y="495" width="520" height="135" rx="6" fill="#15803d" fill-opacity="0.13" stroke="#15803d" stroke-width="2"/>
+<text x="665" y="529" font-size="21" fill="#15803d" font-weight="700" text-anchor="start">时点 3：资源就绪后统一匹配</text>
+<text x="665" y="563" font-size="19" fill="currentColor" font-weight="700" text-anchor="start">pci_bus_add_devices()</text>
+<text x="665" y="597" font-size="15.5" fill="currentColor" font-weight="400" text-anchor="start">全树资源写回后，设 match_driver=true 并调 device_attach()</text>
+<rect x="640" y="655" width="520" height="67" rx="6" fill="#b91c1c" fill-opacity="0.13" stroke="#b91c1c" stroke-width="2"/>
+<text x="900" y="695" font-size="18" fill="#b91c1c" font-weight="700" text-anchor="middle">设计铁律：树未扫完、BAR 未分配前绝不触发驱动 probe()</text>
 </svg>

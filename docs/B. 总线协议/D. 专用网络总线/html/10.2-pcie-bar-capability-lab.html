@@ -1,0 +1,641 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PCIe BAR 掩码探测、桥窗口校验与 Capability 链表沙盘</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:#ffffff;--panel:#f6f8fa;--panel2:#eef2f7;--text:#1f2328;--muted:#57606a;--line:#cbd5e1;
+  --blue:#2563eb;--blue-bg:#dbeafe;--blue-border:#60a5fa;
+  --teal:#0d9488;--teal-bg:#ccfbf1;--teal-border:#2dd4bf;
+  --amber:#d97706;--amber-bg:#fef3c7;--amber-border:#fbbf24;
+  --purple:#7c3aed;--purple-bg:#ede9fe;--purple-border:#a78bfa;
+  --green:#15803d;--green-bg:#dcfce7;--green-border:#4ade80;
+  --red:#b91c1c;--red-bg:#fee2e2;--red-border:#f87171;
+}
+@media(prefers-color-scheme:dark){
+  :root{
+    --bg:#0d1117;--panel:#161b22;--panel2:#1f2733;--text:#e6edf3;--muted:#8b949e;--line:#30363d;
+    --blue:#58a6ff;--blue-bg:#13233a;--blue-border:#1f6feb;
+    --teal:#39d353;--teal-bg:#122d25;--teal-border:#2ea043;
+    --amber:#e3b341;--amber-bg:#34260f;--amber-border:#9e6a03;
+    --purple:#bc8cff;--purple-bg:#271c3a;--purple-border:#8957e5;
+    --green:#56d364;--green-bg:#122d1f;--green-border:#238636;
+    --red:#ff7b72;--red-bg:#381619;--red-border:#f85149;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;padding:14px 16px;background:var(--bg);color:var(--text);font:14px/1.55 system-ui,"Microsoft YaHei",sans-serif}
+.tabs{display:flex;gap:8px;border-bottom:2px solid var(--line);padding-bottom:10px;margin-bottom:12px;flex-wrap:wrap}
+.tab-btn{border:1px solid var(--line);background:var(--panel);color:var(--text);padding:7px 14px;border-radius:6px;font-weight:600;cursor:pointer;font-size:13.5px}
+.tab-btn.active{background:var(--blue);color:#fff;border-color:var(--blue)}
+.tab-pane{display:none}
+.tab-pane.active{display:block}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+button.ctrl{border:1px solid var(--line);background:var(--panel);color:var(--text);padding:5px 11px;border-radius:5px;cursor:pointer;font-size:12.5px}
+button.ctrl:hover:not(:disabled){border-color:var(--blue);color:var(--blue)}
+button.ctrl:disabled{opacity:.45;cursor:default}
+.progress{display:flex;align-items:center;gap:10px;flex:1;min-width:200px}
+.track{height:7px;background:var(--panel2);border-radius:99px;overflow:hidden;flex:1}
+.fill{height:100%;background:var(--blue);width:16.6%;transition:width .25s}
+.badge{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:600;white-space:nowrap}
+.b-blue{background:var(--blue-bg);color:var(--blue);border:1px solid var(--blue-border)}
+.b-teal{background:var(--teal-bg);color:var(--teal);border:1px solid var(--teal-border)}
+.b-amber{background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber-border)}
+.b-purple{background:var(--purple-bg);color:var(--purple);border:1px solid var(--purple-border)}
+.b-green{background:var(--green-bg);color:var(--green);border:1px solid var(--green-border)}
+.b-red{background:var(--red-bg);color:var(--red);border:1px solid var(--red-border)}
+.grid-2{display:grid;grid-template-columns:1.15fr 1fr;gap:12px}
+.card{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:11px 12px}
+.card h3{margin:0 0 8px;font-size:14.5px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.reg-row{display:flex;justify-content:space-between;align-items:center;gap:8px;border:1.5px solid var(--line);background:var(--bg);border-radius:6px;padding:7px 10px;margin-bottom:7px;font-family:ui-monospace,Consolas,monospace;font-size:13px;transition:all .2s}
+.reg-row.hi-amber{border-color:var(--amber-border);background:var(--amber-bg)}
+.reg-row.hi-blue{border-color:var(--blue-border);background:var(--blue-bg)}
+.reg-row.hi-green{border-color:var(--green-border);background:var(--green-bg)}
+.reg-row.hi-red{border-color:var(--red-border);background:var(--red-bg)}
+.reg-row.hi-purple{border-color:var(--purple-border);background:var(--purple-bg)}
+.explain-bar{margin-top:8px;padding:9px 12px;border-radius:7px;background:var(--blue-bg);border-left:4px solid var(--blue);font-size:13px}
+.code-pill{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;background:var(--panel2);padding:1px 5px;border-radius:4px}
+
+/* Calculator section */
+.calc-section{margin-top:12px;border-top:1.5px dashed var(--line);padding-top:10px}
+.preset-bar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;align-items:center}
+.calc-inputs{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:9px}
+.field-ctrl{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:7px 9px}
+.field-ctrl label{display:block;font-size:11.5px;font-weight:700;margin-bottom:4px}
+.field-ctrl input,.field-ctrl select{width:100%;padding:4px 6px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--text);font:600 13px ui-monospace,Consolas,monospace}
+.bit-strip{display:grid;grid-template-columns:1.25fr 1.15fr 1.05fr 0.85fr;gap:5px;margin-bottom:9px}
+.bit-box{border-radius:6px;padding:7px 8px;text-align:center;font-family:ui-monospace,Consolas,monospace}
+.seg-hi{background:var(--purple-bg);border:1.5px solid var(--purple-border);color:var(--purple)}
+.seg-wr{background:var(--blue-bg);border:1.5px solid var(--blue-border);color:var(--blue)}
+.seg-hw0{background:var(--red-bg);border:1.5px solid var(--red-border);color:var(--red)}
+.seg-attr{background:var(--teal-bg);border:1.5px solid var(--teal-border);color:var(--teal)}
+.bit-box .b-title{font-size:11px;opacity:.9}
+.bit-box .b-val{font-size:13.5px;font-weight:700;margin:2px 0}
+.bit-box .b-sub{font-size:11px}
+.result-grid{display:grid;grid-template-columns:1.2fr 1fr;gap:10px}
+.formula-box{border:1px solid var(--line);background:var(--panel);border-radius:7px;padding:9px 11px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;line-height:1.6}
+.gate-box{border:1px solid var(--line);background:var(--panel);border-radius:7px;padding:9px 11px;font-size:12.5px;line-height:1.55}
+.gate-step{padding:5px 8px;border-radius:5px;margin-top:5px;font-family:ui-monospace,Consolas,monospace;font-size:12px}
+.gate-pass{background:var(--green-bg);border:1px solid var(--green-border);color:var(--green)}
+.gate-fail{background:var(--red-bg);border:1px solid var(--red-border);color:var(--red)}
+.gate-warn{background:var(--amber-bg);border:1px solid var(--amber-border);color:var(--amber)}
+
+/* Tab 2 Capability Chain */
+.cap-node{border:1.5px solid var(--line);background:var(--bg);border-radius:7px;padding:8px 10px;margin-bottom:8px;cursor:pointer;transition:all .2s}
+.cap-node:hover{border-color:var(--blue-border)}
+.cap-node.active{border-color:var(--blue);background:var(--blue-bg);box-shadow:0 0 0 2px var(--blue-border)}
+.cap-node.ext-active{border-color:var(--purple);background:var(--purple-bg);box-shadow:0 0 0 2px var(--purple-border)}
+.cap-head{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:13.5px}
+.cap-meta{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:var(--muted);margin-top:3px}
+.cap-arrow{text-align:center;font-family:ui-monospace,Consolas,monospace;font-size:12px;color:var(--amber);margin:-4px 0 4px;font-weight:700}
+.ext-hdr{display:grid;grid-template-columns:1.1fr 0.7fr 1.2fr;gap:4px;margin:8px 0;font-family:ui-monospace,Consolas,monospace;text-align:center}
+.ext-seg{padding:7px 5px;border-radius:5px;font-size:12px}
+@media(max-width:760px){.grid-2,.result-grid,.calc-inputs,.bit-strip{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<div class="tabs">
+  <button class="tab-btn active" id="btn-tab-bar" type="button">① BAR 探测步进与 64 位掩码／桥窗口联动</button>
+  <button class="tab-btn" id="btn-tab-cap" type="button">② 4 KB 配置空间与 Capability 链表步进</button>
+</div>
+
+<!-- TAB 1: BAR Probing Stepper + Mask & Bridge Window Lab -->
+<div class="tab-pane active" id="pane-bar">
+  <div class="controls">
+    <button class="ctrl" id="bar-prev" type="button">◀ 上一步</button>
+    <button class="ctrl" id="bar-play" type="button">▶ 自动播放</button>
+    <button class="ctrl" id="bar-next" type="button">下一步 ▶</button>
+    <button class="ctrl" id="bar-reset" type="button">↺ 重置</button>
+    <div class="progress">
+      <span id="bar-step-num" style="font-weight:700;font-size:13px">步骤 1 / 6</span>
+      <div class="track"><div class="fill" id="bar-fill"></div></div>
+      <span class="badge b-blue" id="bar-phase">保存原值</span>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <h3><span>NVMe 62:00.0 硬件寄存器实时状态</span><span class="badge b-amber" id="bar-cmd-badge">Command.Mem = 1（解码开）</span></h3>
+      <div class="reg-row" id="row-cmd">
+        <span>0x04 Command（bit 1 Mem）</span>
+        <strong id="val-cmd">0x0002 (Mem+)</strong>
+      </div>
+      <div class="reg-row" id="row-bar0">
+        <span>0x10 BAR0（低 32 位）</span>
+        <strong id="val-bar0">0x00000004</strong>
+      </div>
+      <div class="reg-row" id="row-bar1">
+        <span>0x14 BAR1（高 32 位）</span>
+        <strong id="val-bar1">0x00000000</strong>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3><span>Linux v6.6 执行动作与软件账本</span><span class="badge b-purple" id="bar-fn-badge">__pci_read_base()</span></h3>
+      <div class="reg-row" id="row-action">
+        <span>当前配置读写</span>
+        <strong id="val-action">pci_read_config_dword(0x10)</strong>
+      </div>
+      <div class="reg-row" id="row-mask">
+        <span>合并地址掩码 / 尺寸</span>
+        <strong id="val-mask">等待写全 1 探测</strong>
+      </div>
+      <div class="reg-row" id="row-res">
+        <span>pci_dev.resource[0]</span>
+        <strong id="val-res">尚未登记</strong>
+      </div>
+    </div>
+  </div>
+
+  <div class="explain-bar" id="bar-explain"></div>
+
+  <!-- Interactive Mask & Bridge Window Calculator -->
+  <div class="calc-section">
+    <div class="preset-bar">
+      <span style="font-size:12px;color:var(--muted);font-weight:700">快速实验预设：</span>
+      <button class="ctrl" type="button" data-bar-preset="16384,64,0,0xF4000000,0xF4000008">主实例：16 KB + 读 VS (0xF4000008)</button>
+      <button class="ctrl" type="button" data-bar-preset="16384,64,0,0xF4000000,0xF5000000">桥窗外拦截对照 (0xF5000000)</button>
+      <button class="ctrl" type="button" data-bar-preset="16384,64,0,0xF4000000,0xF4008000">进桥窗但未落入 BAR0 (0xF4008000)</button>
+      <button class="ctrl" type="button" data-bar-preset="16384,64,0,0xF4001000,0xF4001008">错误测试：基址未按 16 KB 对齐</button>
+      <button class="ctrl" type="button" data-bar-preset="16777216,64,1,0xE0000000,0xE0000100">对照：16 MB 可预取 64 位 BAR</button>
+    </div>
+
+    <div class="calc-inputs">
+      <div class="field-ctrl">
+        <label>BAR 窗口大小</label>
+        <select id="calc-size">
+          <option value="4096">4 KB (2¹², 0x1000)</option>
+          <option value="16384" selected>16 KB (2¹⁴, 0x4000)</option>
+          <option value="65536">64 KB (2¹⁶, 0x10000)</option>
+          <option value="262144">256 KB (2¹⁸, 0x40000)</option>
+          <option value="1048576">1 MB (2²⁰, 0x100000)</option>
+          <option value="16777216">16 MB (2²⁴, 0x1000000)</option>
+        </select>
+      </div>
+      <div class="field-ctrl">
+        <label>地址宽度 (bits [2:1])</label>
+        <select id="calc-width">
+          <option value="64" selected>64 位 (10b，占两槽)</option>
+          <option value="32">32 位 (00b，占一槽)</option>
+        </select>
+      </div>
+      <div class="field-ctrl">
+        <label>Prefetchable (bit 3)</label>
+        <select id="calc-pref">
+          <option value="0" selected>0 = 不可预取（有副作用）</option>
+          <option value="1">1 = 可预取（无副作用）</option>
+        </select>
+      </div>
+      <div class="field-ctrl">
+        <label>分配的 PCI 域基址</label>
+        <input id="calc-base" type="text" value="0xF4000000">
+      </div>
+      <div class="field-ctrl">
+        <label>测试访问目标地址</label>
+        <input id="calc-target" type="text" value="0xF4000008">
+      </div>
+    </div>
+
+    <div class="bit-strip">
+      <div class="bit-box seg-hi">
+        <div class="b-title" id="seg-hi-title">BAR1 [63:32] 高 32 位</div>
+        <div class="b-val" id="seg-hi-val">0xFFFFFFFF</div>
+        <div class="b-sub" id="seg-hi-sub">写全 1 全部可写</div>
+      </div>
+      <div class="bit-box seg-wr">
+        <div class="b-title" id="seg-wr-title">BAR0 [31:14] 可写基址位</div>
+        <div class="b-val" id="seg-wr-val">18 位全 1</div>
+        <div class="b-sub">保存分配的窗口起点高位</div>
+      </div>
+      <div class="bit-box seg-hw0">
+        <div class="b-title" id="seg-hw0-title">BAR0 [13:4] 硬连线只读 0</div>
+        <div class="b-val" id="seg-hw0-val">10 位恒为 0</div>
+        <div class="b-sub" id="seg-hw0-sub">锁定低 14 位对齐</div>
+      </div>
+      <div class="bit-box seg-attr">
+        <div class="b-title">BAR0 [3:0] 只读属性</div>
+        <div class="b-val" id="seg-attr-val">0x4 (0100b)</div>
+        <div class="b-sub" id="seg-attr-sub">64-bit Non-Pref</div>
+      </div>
+    </div>
+
+    <div class="result-grid">
+      <div class="formula-box" id="calc-formula"></div>
+      <div class="gate-box" id="calc-gate"></div>
+    </div>
+  </div>
+</div>
+
+<!-- TAB 2: Capability Linked List Walker -->
+<div class="tab-pane" id="pane-cap">
+  <div class="controls">
+    <button class="ctrl" id="cap-prev" type="button">◀ 上一步</button>
+    <button class="ctrl" id="cap-play" type="button">▶ 自动遍历</button>
+    <button class="ctrl" id="cap-next" type="button">下一步 ▶</button>
+    <button class="ctrl" id="cap-reset" type="button">↺ 重置</button>
+    <div class="progress">
+      <span id="cap-step-num" style="font-weight:700;font-size:13px">节点 1 / 6</span>
+      <div class="track"><div class="fill" id="cap-fill"></div></div>
+      <span class="badge b-amber" id="cap-zone-badge">Header 入口检查</span>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <h3><span>传统 Capability 链表（0x00～0xFF）</span><span class="badge b-amber">点击节点可直接跳转</span></h3>
+      <div class="cap-node active" data-cap-idx="0">
+        <div class="cap-head"><span>入口：Header 0x06 Status &amp; 0x34 Cap Ptr</span><span class="badge b-blue">固定偏移</span></div>
+        <div class="cap-meta">Status bit 4 (Cap List) = 1 → 读 0x34 得首节点偏移 0x40</div>
+      </div>
+      <div class="cap-arrow">↓ Next = 0x40</div>
+      <div class="cap-node" data-cap-idx="1">
+        <div class="cap-head"><span>偏移 0x40：Power Management</span><span class="badge b-amber">ID = 0x01</span></div>
+        <div class="cap-meta">Byte 0: ID=0x01 | Byte 1: Next=0x50 | 控制 D0～D3 电源状态</div>
+      </div>
+      <div class="cap-arrow">↓ Next = 0x50</div>
+      <div class="cap-node" data-cap-idx="2">
+        <div class="cap-head"><span>偏移 0x50：MSI-X Capability</span><span class="badge b-teal">ID = 0x11</span></div>
+        <div class="cap-meta">Byte 0: ID=0x11 | Byte 1: Next=0x70 | Table BIR=0, Offset=0x2000</div>
+      </div>
+      <div class="cap-arrow">↓ Next = 0x70</div>
+      <div class="cap-node" data-cap-idx="3">
+        <div class="cap-head"><span>偏移 0x70：PCI Express Capability</span><span class="badge b-green">ID = 0x10</span></div>
+        <div class="cap-meta">Byte 0: ID=0x10 | Byte 1: Next=0x00（传统链结束）| LnkCap/LnkSta</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3><span>跨空间指向 &amp; 0x100 扩展能力链</span><span class="badge b-purple">PCIe 4 KB 扩展</span></h3>
+      <div class="cap-node" data-cap-idx="4">
+        <div class="cap-head"><span>MSI-X 向量表并不在配置空间里！</span><span class="badge b-teal">位于 BAR0 窗口</span></div>
+        <div class="cap-meta">Vector Table = BAR0(0xF4000000) + 0x2000；PBA = BAR0 + 0x3000<br>最多 2048 项 × 16 B = 32 KB，4 KB 配置空间根本装不下</div>
+      </div>
+      <div class="cap-node" data-cap-idx="5">
+        <div class="cap-head"><span>偏移 0x100：Extended Capability（AER）</span><span class="badge b-purple">16 位 ID = 0x0001</span></div>
+        <div class="ext-hdr">
+          <div class="ext-seg seg-hi"><strong>[31:20] Next</strong><br>0x000（结束）</div>
+          <div class="ext-seg seg-wr"><strong>[19:16] Ver</strong><br>0x2（v2）</div>
+          <div class="ext-seg seg-attr"><strong>[15:0] Ext ID</strong><br>0x0001 (AER)</div>
+        </div>
+        <div class="cap-meta">起点固定为 0x100，不再经由 0x34；首 DWORD 为 32 位头（需 ECAM 访问）</div>
+      </div>
+      <div class="explain-bar" id="cap-explain" style="margin-top:8px"></div>
+    </div>
+  </div>
+</div>
+
+<noscript>
+  <p>本沙盘演示两部分机制：1. 主实例 NVMe 62:00.0 的 BAR0 探测 6 步流程（保存原值→关 Command.Mem 解码→对 BAR0/BAR1 写全 1 读回 0xFFFFC004 与 0xFFFFFFFF→清低 4 位取反加 1 得 0x4000=16 KB→恢复原值与解码→分配后写回 0xF4000004/0x00000000）以及 Root Port 1 MB 桥窗口 [0xF4000000, 0xF40FFFFF] 与 BAR0 [0xF4000000, 0xF4003FFF] 两层过滤校验；2. 4 KB 配置空间中传统 Capability 链（Status[4]=1 → 0x34 → 0x40 PM → 0x50 MSI-X → 0x70 PCIe → 0x00）、MSI-X 向量表通过 BIR=0 落入 BAR0+0x2000，以及 0x100 起点的 Extended Capability 32 位头（ID/Version/Next）。</p>
+</noscript>
+
+<script>
+const $ = id => document.getElementById(id);
+
+function switchTab(name){
+  const isBar = name === "bar";
+  $("btn-tab-bar").classList.toggle("active", isBar);
+  $("btn-tab-cap").classList.toggle("active", !isBar);
+  $("pane-bar").classList.toggle("active", isBar);
+  $("pane-cap").classList.toggle("active", !isBar);
+}
+$("btn-tab-bar").onclick = () => switchTab("bar");
+$("btn-tab-cap").onclick = () => switchTab("cap");
+
+// ===== TAB 1: BAR Probing Stepper =====
+const barSteps = [
+  {
+    phase: "1. 读取并保存原值",
+    cmdBadge: "Command.Mem = 1（初始态）",
+    cmdCls: "b-amber",
+    fn: "__pci_read_base() 入口",
+    cmd: "0x0002 (Mem+)",
+    bar0: "0x00000004 (原值)",
+    bar1: "0x00000000 (原值)",
+    action: "读 PCI_COMMAND 与 BAR0 原值",
+    mask: "尚未探测",
+    res: "等待识别属性与尺寸",
+    hi: ["row-bar0"],
+    hiCls: "hi-blue",
+    explain: "<strong>第 1 步（保存原值）：</strong>枚举器先读出 <code>Command</code> 与 BAR0 当前值（低 4 位为 <code>0x4</code>，说明是 64 位非预取 Memory BAR），留作探测结束后的恢复依据。"
+  },
+  {
+    phase: "2. 暂时关闭解码防碰撞",
+    cmdBadge: "Command.Mem = 0（已关解码）",
+    cmdCls: "b-red",
+    fn: "drivers/pci/probe.c:187-193",
+    cmd: "0x0000 (Mem- I/O-)",
+    bar0: "0x00000004",
+    bar1: "0x00000000",
+    action: "清 PCI_COMMAND_DECODE_ENABLE",
+    mask: "解码已关闭，可安全写全 1",
+    res: "防止探测期间抢占其他设备地址",
+    hi: ["row-cmd", "row-action"],
+    hiCls: "hi-red",
+    explain: "<strong>第 2 步（先关解码，再探测）：</strong>若不关闭 <code>Command.Mem</code> 就往 BAR 写 <code>0xFFFFFFFF</code>，设备会把高地址区间误当成自己的窗口，导致总线地址碰撞甚至破坏内存访问。因此 <code>__pci_read_base()</code> 先关掉解码。"
+  },
+  {
+    phase: "3. 对 BAR0 写全 1 读回掩码",
+    cmdBadge: "Command.Mem = 0（探测中）",
+    cmdCls: "b-red",
+    fn: "drivers/pci/probe.c:197-200",
+    cmd: "0x0000 (Mem-)",
+    bar0: "写 0xFFFFFFFF → 读回 0xFFFFC004",
+    bar1: "0x00000000",
+    action: "write(0x10, ~0) → read(0x10)",
+    mask: "低 DWORD 有效掩码 = 0xFFFFC000",
+    res: "bits [13:4] 硬连线为 0！",
+    hi: ["row-bar0", "row-mask"],
+    hiCls: "hi-amber",
+    explain: "<strong>第 3 步（硬件低位硬连线 0 暴露窗口尺寸）：</strong>软件把全 1 写入 BAR0，但硬件只有 <code>bits [31:14]</code> 是可写触发器，<code>bits [13:4]</code> 在电路上焊死为 <code>0</code>，<code>bits [3:0]</code> 只读保持 <code>0x4</code>，因此读回 <code>0xFFFFC004</code>，随后立刻恢复 BAR0 原值。"
+  },
+  {
+    phase: "4. 探测 BAR1 高位并算 16 KB",
+    cmdBadge: "Command.Mem = 0（探测高槽位）",
+    cmdCls: "b-red",
+    fn: "drivers/pci/probe.c:238-255",
+    cmd: "0x0000 (Mem-)",
+    bar0: "已恢复 0x00000004",
+    bar1: "写 0xFFFFFFFF → 读回 0xFFFFFFFF",
+    action: "write(0x14, ~0) → pci_size()",
+    mask: "~0xFFFFFFFF_FFFFC000 + 1 = 0x4000",
+    res: "size = 16,384 B (16 KB)，64 位对齐",
+    hi: ["row-bar1", "row-mask"],
+    hiCls: "hi-purple",
+    explain: "<strong>第 4 步（合并 64 位掩码）：</strong>因为 BAR0 <code>bits [2:1] = 10b</code>，内核继续对相邻高槽位 BAR1 写全 1，读回 <code>0xFFFFFFFF</code>（并恢复原值）。合并清属性后的 64 位掩码为 <code>0xFFFFFFFF_FFFFC000</code>，取反加 1 得出 <code>0x4000</code>（16 KB），最低可写位是 bit 14。"
+  },
+  {
+    phase: "5. 恢复解码并建软件账本",
+    cmdBadge: "Command.Mem = 1（已恢复）",
+    cmdCls: "b-blue",
+    fn: "probe.c:249-287",
+    cmd: "0x0002 (已恢复原 Command)",
+    bar0: "0x00000004（待分配）",
+    bar1: "0x00000000（待分配）",
+    action: "恢复 Command + bus_to_resource()",
+    mask: "16 KB（IORESOURCE_MEM_64）",
+    res: "resource[0] 登记长度 16 KB，待分配地址",
+    hi: ["row-cmd", "row-res"],
+    hiCls: "hi-blue",
+    explain: "<strong>第 5 步（建立内核资源记录）：</strong>探测完成后恢复 <code>Command</code>，并经 <code>pcibios_bus_to_resource()</code> 在 <code>pci_dev.resource[0]</code> 登记需求。此时只是“报完需求”，尚未把最终窗口基址写给硬件。"
+  },
+  {
+    phase: "6. 分配完成并写回 0xF4000000",
+    cmdBadge: "Command.Mem = 1（窗口生效）",
+    cmdCls: "b-green",
+    fn: "setup-res.c:96-123 pci_std_update_resource()",
+    cmd: "0x0002 (写回时短暂关解码防撕裂)",
+    bar0: "0xF4000004 (基址+属性0x4)",
+    bar1: "0x00000000 (高 32 位)",
+    action: "resource_to_bus() → 写回并读回校验",
+    mask: "窗口 [0xF4000000, 0xF4003FFF]",
+    res: "VS 地址 = 0xF4000000 + 0x08 = 0xF4000008",
+    hi: ["row-bar0", "row-bar1", "row-res"],
+    hiCls: "hi-green",
+    explain: "<strong>第 6 步（统一分配后写回硬件）：</strong>全树扫描完毕，<code>setup-bus.c</code> 开好 Root Port 1 MB 桥窗口，<code>pci_std_update_resource()</code> 关解码防 64 位写回撕裂，把 <code>0xF4000004</code> 与 <code>0x00000000</code> 写回 BAR0/BAR1 并读回校验，再恢复解码。10.1 的 VS 寄存器 <code>0xF4000008</code> 自此可访问。"
+  }
+];
+
+let barIdx = 0;
+let barTimer = null;
+
+function renderBarStep(){
+  const s = barSteps[barIdx];
+  $("bar-step-num").textContent = `步骤 ${barIdx + 1} / ${barSteps.length}`;
+  $("bar-fill").style.width = `${((barIdx + 1) / barSteps.length) * 100}%`;
+  $("bar-phase").textContent = s.phase;
+  $("bar-cmd-badge").textContent = s.cmdBadge;
+  $("bar-cmd-badge").className = `badge ${s.cmdCls}`;
+  $("bar-fn-badge").textContent = s.fn;
+  $("val-cmd").textContent = s.cmd;
+  $("val-bar0").textContent = s.bar0;
+  $("val-bar1").textContent = s.bar1;
+  $("val-action").textContent = s.action;
+  $("val-mask").textContent = s.mask;
+  $("val-res").textContent = s.res;
+  $("bar-explain").innerHTML = s.explain;
+
+  ["row-cmd","row-bar0","row-bar1","row-action","row-mask","row-res"].forEach(id => {
+    $(id).className = "reg-row";
+  });
+  s.hi.forEach(id => $(id).classList.add(s.hiCls));
+
+  $("bar-prev").disabled = barIdx === 0;
+  $("bar-next").disabled = barIdx === barSteps.length - 1;
+}
+
+function stopBarPlay(){
+  if(barTimer){ clearInterval(barTimer); barTimer = null; $("bar-play").textContent = "▶ 自动播放"; }
+}
+$("bar-prev").onclick = () => { stopBarPlay(); if(barIdx > 0){ barIdx--; renderBarStep(); } };
+$("bar-next").onclick = () => { stopBarPlay(); if(barIdx < barSteps.length - 1){ barIdx++; renderBarStep(); } };
+$("bar-reset").onclick = () => { stopBarPlay(); barIdx = 0; renderBarStep(); };
+$("bar-play").onclick = () => {
+  if(barTimer){ stopBarPlay(); return; }
+  if(barIdx === barSteps.length - 1) barIdx = 0;
+  renderBarStep();
+  $("bar-play").textContent = "⏸ 暂停";
+  barTimer = setInterval(() => {
+    if(barIdx < barSteps.length - 1){ barIdx++; renderBarStep(); }
+    else { stopBarPlay(); }
+  }, 2400);
+};
+
+// ===== Calculator & Bridge Window Gate =====
+const BRIDGE_BASE = 0xF4000000n;
+const BRIDGE_LIMIT = 0xF40FFFFFn;
+
+function parseHexBigInt(str, fallback){
+  const clean = (str || "").trim();
+  try {
+    if(/^0x[0-9a-fA-F]+$/.test(clean)) return BigInt(clean);
+    if(/^[0-9a-fA-F]+$/.test(clean)) return BigInt("0x" + clean);
+  } catch(e){}
+  return fallback;
+}
+function hex32(n){ return "0x" + (n & 0xFFFFFFFFn).toString(16).toUpperCase().padStart(8, "0"); }
+function hex64(n){
+  const hi = ((n >> 32n) & 0xFFFFFFFFn).toString(16).toUpperCase().padStart(8, "0");
+  const lo = (n & 0xFFFFFFFFn).toString(16).toUpperCase().padStart(8, "0");
+  return `0x${hi}_${lo}`;
+}
+
+function updateCalc(){
+  const sizeNum = Number($("calc-size").value);
+  const size = BigInt(sizeNum);
+  const bits = Math.round(Math.log2(sizeNum));
+  const is64 = $("calc-width").value === "64";
+  const isPref = $("calc-pref").value === "1";
+
+  const attr = (is64 ? 0x4n : 0x0n) | (isPref ? 0x8n : 0x0n);
+  const attrBin = Number(attr).toString(2).padStart(4, "0");
+  const mask32 = (0x100000000n - size) & 0xFFFFFFFFn;
+  const readLo = mask32 | attr;
+  const maskFull = is64 ? (0xFFFFFFFF00000000n | mask32) : mask32;
+  const invPlus1 = is64 ? ((~maskFull & 0xFFFFFFFFFFFFFFFFn) + 1n) : ((~maskFull & 0xFFFFFFFFn) + 1n);
+
+  const baseRaw = parseHexBigInt($("calc-base").value, 0xF4000000n);
+  const target = parseHexBigInt($("calc-target").value, 0xF4000008n);
+  const aligned = (baseRaw % size) === 0n;
+  const barStart = baseRaw;
+  const barEnd = barStart + size - 1n;
+  const writtenLo = (barStart & 0xFFFFFFF0n) | attr;
+  const writtenHi = (barStart >> 32n) & 0xFFFFFFFFn;
+
+  // Update 4 bit boxes
+  if(is64){
+    $("seg-hi-title").textContent = "BAR1 [63:32] 高 32 位";
+    $("seg-hi-val").textContent = "0xFFFFFFFF";
+    $("seg-hi-sub").textContent = `写回高 32 位：${hex32(writtenHi)}`;
+  } else {
+    $("seg-hi-title").textContent = "32 位 BAR（不占 BAR1）";
+    $("seg-hi-val").textContent = "仅单槽位";
+    $("seg-hi-sub").textContent = "仅寻址 4 GB 以下空间";
+  }
+  $("seg-wr-title").textContent = `BAR0 [31:${bits}] 可写基址位`;
+  $("seg-wr-val").textContent = `${32 - bits} 位全 1`;
+  $("seg-hw0-title").textContent = `BAR0 [${bits - 1}:4] 硬连线只读 0`;
+  $("seg-hw0-val").textContent = `${bits - 4} 位恒为 0`;
+  $("seg-hw0-sub").textContent = `最低可写位 bit ${bits}（2^${bits}）`;
+  $("seg-attr-val").textContent = `0x${attr.toString(16).toUpperCase()} (${attrBin}b)`;
+  $("seg-attr-sub").textContent = `${is64 ? "64-bit" : "32-bit"} ${isPref ? "Pref" : "Non-Pref"}`;
+
+  // Formula box
+  const sizeLabel = sizeNum >= 1048576 ? `${sizeNum/1048576} MB` : `${sizeNum/1024} KB`;
+  $("calc-formula").innerHTML =
+    `<div><strong>1. 写全 1 读回与尺寸还原：</strong></div>` +
+    `<div>低 DWORD 读回 = <strong>${hex32(readLo)}</strong>${is64 ? `，高 DWORD = <strong>0xFFFFFFFF</strong>` : ""}</div>` +
+    `<div>清低 4 位掩码 = <strong>${is64 ? hex64(maskFull) : hex32(maskFull)}</strong></div>` +
+    `<div>~掩码 + 1 = <strong>0x${invPlus1.toString(16).toUpperCase()}</strong> = <strong>${sizeNum.toLocaleString()} B (${sizeLabel})</strong></div>` +
+    `<div>写回 BAR0 = <strong>${hex32(writtenLo)}</strong>${is64 ? `，BAR1 = <strong>${hex32(writtenHi)}</strong>` : ""}</div>`;
+
+  // Bridge + BAR two-layer gate check
+  const inBridge = (target >= BRIDGE_BASE && target <= BRIDGE_LIMIT);
+  const barInBridge = (barStart >= BRIDGE_BASE && barEnd <= BRIDGE_LIMIT);
+  const inBar = aligned && (target >= barStart && target <= barEnd);
+  const offsetInBar = inBar ? (target - barStart) : 0n;
+
+  let alignHtml = aligned
+    ? `<div class="gate-step gate-pass">✓ 对齐检查通过：基址 ${hex32(barStart)} 是 ${sizeLabel} 的整数倍（低 ${bits} 位全 0）</div>`
+    : `<div class="gate-step gate-fail">✕ 对齐失败：${hex32(barStart)} 不是 ${sizeLabel} 整数倍！硬件低 ${bits} 位硬连线为 0，无法写入该基址</div>`;
+
+  let step1Html = inBridge
+    ? `<div class="gate-step gate-pass">✓ 第 1 关（Root Port 桥窗口 [0xF4000000, 0xF40FFFFF]）：目标 ${hex32(target)} 落入窗口 → 向下游转发</div>`
+    : `<div class="gate-step gate-fail">✕ 第 1 关拦截：目标 ${hex32(target)} 不在 Root Port 1 MB 桥窗口内 → 桥不转发！</div>`;
+
+  let step2Html = "";
+  if(!aligned){
+    step2Html = `<div class="gate-step gate-fail">✕ 第 2 关无效：BAR 基址未自然对齐，硬件拒绝该起点</div>`;
+  } else if(!barInBridge){
+    step2Html = `<div class="gate-step gate-warn">⚠ 当前 BAR 窗口 [${hex32(barStart)}, ${hex32(barEnd)}] 超出本例 Root Port 1 MB 教学窗口（实际系统需上游桥开出覆盖该区间的窗口）</div>`;
+  } else if(!inBridge){
+    step2Html = `<div class="gate-step gate-fail">✕ 请求已在第 1 关被桥拦截，根本到不了 NVMe</div>`;
+  } else if(inBar){
+    step2Html = `<div class="gate-step gate-pass">✓ 第 2 关（NVMe BAR0 [${hex32(barStart)}, ${hex32(barEnd)}]）：命中！窗口内偏移 +0x${offsetInBar.toString(16).toUpperCase()}</div>`;
+  } else {
+    step2Html = `<div class="gate-step gate-warn">✕ 第 2 关未命中：已穿过桥进入 Bus 0x62，但 ${hex32(target)} 不在 BAR0 [${hex32(barStart)}, ${hex32(barEnd)}] 内，NVMe 不认领</div>`;
+  }
+
+  $("calc-gate").innerHTML =
+    `<div><strong>2. 自然对齐与两层地址过滤检验：</strong></div>${alignHtml}${step1Html}${step2Html}`;
+}
+
+["calc-size","calc-width","calc-pref"].forEach(id => $(id).onchange = updateCalc);
+["calc-base","calc-target"].forEach(id => $(id).oninput = updateCalc);
+document.querySelectorAll("[data-bar-preset]").forEach(btn => {
+  btn.onclick = () => {
+    const [sz, w, pref, base, tgt] = btn.getAttribute("data-bar-preset").split(",");
+    $("calc-size").value = sz;
+    $("calc-width").value = w;
+    $("calc-pref").value = pref;
+    $("calc-base").value = base;
+    $("calc-target").value = tgt;
+    updateCalc();
+  };
+});
+
+// ===== TAB 2: Capability Linked List Walker =====
+const capSteps = [
+  {
+    zone: "Header 入口检查",
+    cls: "b-blue",
+    explain: "<strong>起点（Status[4] 与 0x34）：</strong>枚举器不能硬猜 Capability 在哪。必须先读 <code>0x06 Status</code> 的 <code>bit 4</code> 确认设备支持 Capability 链表，再从固定偏移 <code>0x34</code> 读出首节点偏移 <code>0x40</code>。"
+  },
+  {
+    zone: "传统节点 1（0x40）",
+    cls: "b-amber",
+    explain: "<strong>0x40 Power Management（ID = 0x01）：</strong>每个传统节点前 2 字节固定为 <code>[ID, Next]</code>。此处 ID 为 <code>0x01</code>，管理设备 D0～D3 电源状态；<code>Next = 0x50</code> 指引软件跳往下一个节点。"
+  },
+  {
+    zone: "传统节点 2（0x50）",
+    cls: "b-teal",
+    explain: "<strong>0x50 MSI-X（ID = 0x11）：</strong>声明设备支持 MSI-X 中断、向量数量（Table Size 为实际数量减 1）与 Enable 位。<code>Next = 0x70</code> 指向下一个节点；同时用 <code>BIR=0, Offset=0x2000</code> 告诉驱动向量表在 BAR0 内。"
+  },
+  {
+    zone: "传统节点 3（0x70）",
+    cls: "b-green",
+    explain: "<strong>0x70 PCI Express（ID = 0x10）：</strong>标志这是一个 PCIe 设备，内部包含 <code>LnkCap</code> / <code>LnkSta</code>（16 GT/s x4）与 <code>SlotCap/SlotSta</code>。<code>Next = 0x00</code> 表示前 256 字节的传统链表遍历到此结束。"
+  },
+  {
+    zone: "MSI-X 表在 BAR0 中",
+    cls: "b-teal",
+    explain: "<strong>为什么 MSI-X 表要搬出配置空间？</strong>MSI-X 最多支持 2048 个向量，每项 16 字节共 32 KB，4 KB 配置空间根本塞不下。因此配置空间只留 12 字节“目录”，把真正的向量表和 PBA 放在 BAR0 内存窗口里。"
+  },
+  {
+    zone: "0x100 扩展能力链",
+    cls: "b-purple",
+    explain: "<strong>0x100 Extended Capability（AER，ID = 0x0001）：</strong>PCIe 把 <code>0x100～0xFFF</code> 的 3840 字节留给扩展能力链。它不从 <code>0x34</code> 进入，而是固定从 <code>0x100</code> 读取 32 位头（16 位 ID + 4 位版本 + 12 位 Next），必须通过 ECAM 才能访问。"
+  }
+];
+
+let capIdx = 0;
+let capTimer = null;
+
+function renderCapStep(){
+  const s = capSteps[capIdx];
+  $("cap-step-num").textContent = `节点 ${capIdx + 1} / ${capSteps.length}`;
+  $("cap-fill").style.width = `${((capIdx + 1) / capSteps.length) * 100}%`;
+  $("cap-zone-badge").textContent = s.zone;
+  $("cap-zone-badge").className = `badge ${s.cls}`;
+  $("cap-explain").innerHTML = s.explain;
+
+  document.querySelectorAll(".cap-node").forEach(el => {
+    const idx = Number(el.getAttribute("data-cap-idx"));
+    el.classList.remove("active", "ext-active");
+    if(idx === capIdx){
+      el.classList.add(idx >= 4 ? "ext-active" : "active");
+    }
+  });
+  $("cap-prev").disabled = capIdx === 0;
+  $("cap-next").disabled = capIdx === capSteps.length - 1;
+}
+
+function stopCapPlay(){
+  if(capTimer){ clearInterval(capTimer); capTimer = null; $("cap-play").textContent = "▶ 自动遍历"; }
+}
+$("cap-prev").onclick = () => { stopCapPlay(); if(capIdx > 0){ capIdx--; renderCapStep(); } };
+$("cap-next").onclick = () => { stopCapPlay(); if(capIdx < capSteps.length - 1){ capIdx++; renderCapStep(); } };
+$("cap-reset").onclick = () => { stopCapPlay(); capIdx = 0; renderCapStep(); };
+$("cap-play").onclick = () => {
+  if(capTimer){ stopCapPlay(); return; }
+  if(capIdx === capSteps.length - 1) capIdx = 0;
+  renderCapStep();
+  $("cap-play").textContent = "⏸ 暂停";
+  capTimer = setInterval(() => {
+    if(capIdx < capSteps.length - 1){ capIdx++; renderCapStep(); }
+    else { stopCapPlay(); }
+  }, 2400);
+};
+document.querySelectorAll(".cap-node").forEach(el => {
+  el.onclick = () => { stopCapPlay(); capIdx = Number(el.getAttribute("data-cap-idx")); renderCapStep(); };
+});
+
+renderBarStep();
+updateCalc();
+renderCapStep();
+</script>
+</body>
+</html>
