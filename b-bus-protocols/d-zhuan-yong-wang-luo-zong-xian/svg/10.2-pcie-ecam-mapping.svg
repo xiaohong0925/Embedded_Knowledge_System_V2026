@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 740" style="max-width:1200px;width:100%">
+<title>10.2-pcie-ecam-mapping</title>
+<text x="600" y="42" font-size="27" fill="currentColor" font-weight="700" text-anchor="middle">ECAM：把 256 MB 物理内存窗口映射为整棵树的 4 KB 配置空间</text>
+<text x="600" y="76" font-size="18" fill="currentColor" font-weight="400" text-anchor="middle">CPU 读写计算出的 MMIO 地址，RC 自动将其拆解并转成发往目标 BDF 的配置事务</text>
+<text x="45" y="118" font-size="21" fill="currentColor" font-weight="700" text-anchor="start">1. ECAM 地址位段账本：访问地址 = ECAM_Base + 窗口内 28 位偏移（共 256 MB）</text>
+<rect x="45" y="136" width="260" height="108" rx="6" fill="#475569" fill-opacity="0.13" stroke="#475569" stroke-width="2"/>
+<text x="175.0" y="164" font-size="16" fill="#475569" font-weight="700" text-anchor="middle">高位平台基址</text>
+<text x="175.0" y="194" font-size="18" fill="currentColor" font-weight="700" text-anchor="middle">ECAM_Base</text>
+<text x="175.0" y="224" font-size="14" fill="currentColor" font-weight="400" text-anchor="middle">ACPI MCFG 或设备树 ranges</text>
+<rect x="305" y="136" width="210" height="108" rx="6" fill="#2563eb" fill-opacity="0.13" stroke="#2563eb" stroke-width="2"/>
+<text x="410.0" y="164" font-size="16" fill="#2563eb" font-weight="700" text-anchor="middle">bits [27:20]（8 位）</text>
+<text x="410.0" y="194" font-size="18" fill="currentColor" font-weight="700" text-anchor="middle">Bus（0～255）</text>
+<text x="410.0" y="224" font-size="14" fill="currentColor" font-weight="400" text-anchor="middle">1 MB／Bus（Bus &lt;&lt; 20）</text>
+<rect x="515" y="136" width="210" height="108" rx="6" fill="#0d9488" fill-opacity="0.13" stroke="#0d9488" stroke-width="2"/>
+<text x="620.0" y="164" font-size="16" fill="#0d9488" font-weight="700" text-anchor="middle">bits [19:15]（5 位）</text>
+<text x="620.0" y="194" font-size="18" fill="currentColor" font-weight="700" text-anchor="middle">Device（0～31）</text>
+<text x="620.0" y="224" font-size="14" fill="currentColor" font-weight="400" text-anchor="middle">32 KB／Dev（Dev &lt;&lt; 15）</text>
+<rect x="725" y="136" width="210" height="108" rx="6" fill="#d97706" fill-opacity="0.13" stroke="#d97706" stroke-width="2"/>
+<text x="830.0" y="164" font-size="16" fill="#d97706" font-weight="700" text-anchor="middle">bits [14:12]（3 位）</text>
+<text x="830.0" y="194" font-size="18" fill="currentColor" font-weight="700" text-anchor="middle">Function（0～7）</text>
+<text x="830.0" y="224" font-size="14" fill="currentColor" font-weight="400" text-anchor="middle">4 KB／Func（Func &lt;&lt; 12）</text>
+<rect x="935" y="136" width="220" height="108" rx="6" fill="#7c3aed" fill-opacity="0.13" stroke="#7c3aed" stroke-width="2"/>
+<text x="1045.0" y="164" font-size="16" fill="#7c3aed" font-weight="700" text-anchor="middle">bits [11:0]（12 位）</text>
+<text x="1045.0" y="194" font-size="18" fill="currentColor" font-weight="700" text-anchor="middle">寄存器偏移（0～4095）</text>
+<text x="1045.0" y="224" font-size="14" fill="currentColor" font-weight="400" text-anchor="middle">4 KB 配置空间内字节偏移</text>
+<rect x="45" y="260" width="1110" height="62" rx="6" fill="#2563eb" fill-opacity="0.13" stroke="#2563eb" stroke-width="2"/>
+<text x="65" y="298" font-size="19" fill="#2563eb" font-weight="700" text-anchor="start">主实例代入（读 0000:62:00.0 的偏移 0x00）：偏移 = (0x62 &lt;&lt; 20) | (0 &lt;&lt; 15) | (0 &lt;&lt; 12) | 0x00 = 0x06200000</text>
+<text x="45" y="364" font-size="21" fill="currentColor" font-weight="700" text-anchor="start">2. 一次配置读的软硬件往返路径（读取 NVMe 的 Vendor ID／Device ID）</text>
+<rect x="45" y="386" width="330" height="260" rx="6" fill="#2563eb" fill-opacity="0.13" stroke="#2563eb" stroke-width="2"/>
+<text x="210" y="422" font-size="21" fill="#2563eb" font-weight="700" text-anchor="middle">① CPU／Linux PCI Core</text>
+<text x="210" y="460" font-size="18" fill="currentColor" font-weight="400" text-anchor="middle">pci_bus_read_config_dword()</text>
+<rect x="70" y="485" width="280" height="72" rx="6" fill="none" stroke="#2563eb" stroke-width="2"/>
+<text x="210" y="515" font-size="17" fill="currentColor" font-weight="400" text-anchor="middle">读 MMIO 地址：</text>
+<text x="210" y="543" font-size="18" fill="#2563eb" font-weight="700" text-anchor="middle">ECAM_Base + 0x06200000</text>
+<text x="210" y="595" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">对 CPU 只是一次普通内存读</text>
+<text x="210" y="623" font-size="15" fill="currentColor" font-weight="400" text-anchor="middle">（devfn 打包 Device 0 与 Function 0）</text>
+<rect x="435" y="386" width="330" height="260" rx="6" fill="#d97706" fill-opacity="0.13" stroke="#d97706" stroke-width="2"/>
+<text x="600" y="422" font-size="21" fill="#d97706" font-weight="700" text-anchor="middle">② 主桥／RC 与 Root Port</text>
+<text x="600" y="460" font-size="18" fill="currentColor" font-weight="400" text-anchor="middle">硬件解码偏移 0x06200000</text>
+<rect x="460" y="485" width="280" height="72" rx="6" fill="none" stroke="#d97706" stroke-width="2"/>
+<text x="600" y="515" font-size="18" fill="#d97706" font-weight="700" text-anchor="middle">生成配置读请求 TLP</text>
+<text x="600" y="543" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">目标 BDF＝62:00.0，偏移＝0x00</text>
+<text x="600" y="595" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">Root Port 60:01.2 见目标 Bus＝0x62</text>
+<text x="600" y="623" font-size="15" fill="currentColor" font-weight="700" text-anchor="middle">将 Type 1 转成 Type 0 发往下游链路</text>
+<rect x="825" y="386" width="330" height="260" rx="6" fill="#15803d" fill-opacity="0.13" stroke="#15803d" stroke-width="2"/>
+<text x="990" y="422" font-size="21" fill="#15803d" font-weight="700" text-anchor="middle">③ 目标 Function（62:00.0）</text>
+<text x="990" y="460" font-size="18" fill="currentColor" font-weight="400" text-anchor="middle">命中自身 4 KB 配置空间 0x00</text>
+<rect x="850" y="485" width="280" height="72" rx="6" fill="none" stroke="#15803d" stroke-width="2"/>
+<text x="990" y="515" font-size="17" fill="currentColor" font-weight="400" text-anchor="middle">低 16 位 Vendor ID＝0x1234</text>
+<text x="990" y="543" font-size="17" fill="currentColor" font-weight="400" text-anchor="middle">高 16 位 Device ID＝0x5678</text>
+<text x="990" y="595" font-size="17" fill="currentColor" font-weight="400" text-anchor="middle">返回 Completion TLP：</text>
+<text x="990" y="625" font-size="20" fill="#15803d" font-weight="700" text-anchor="middle">32 位读回值＝0x56781234</text>
+<text x="405" y="515" font-size="32" fill="#d97706" font-weight="700" text-anchor="middle">→</text>
+<text x="795" y="515" font-size="32" fill="#15803d" font-weight="700" text-anchor="middle">→</text>
+<text x="600" y="684" font-size="17" fill="#b91c1c" font-weight="700" text-anchor="middle">若目标 BDF 上无设备应答，RC 完成超时／Unsupported Request 处理并向 CPU 返回全 1（0xFFFFFFFF）。</text>
+<text x="600" y="714" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">依据：PCIe ECAM 28 位偏移映射与 Linux v6.6 配置访问接口；本图设备 ID 与返回值均为教学构造。</text>
+</svg>

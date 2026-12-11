@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700" style="max-width:1200px;width:100%">
+<title>10.2-pcie-bridge-window</title>
+<text x="600" y="40" font-size="26" fill="currentColor" font-weight="700" text-anchor="middle">两层地址过滤：BAR0 必须完整落入上游桥的 1 MB Memory 窗口</text>
+<text x="600" y="72" font-size="17" fill="currentColor" font-weight="400" text-anchor="middle">Type 1 桥的 Memory Base／Limit 按 1 MB 粒度编码；地址先过桥窗口，再过设备 BAR 译码</text>
+<rect x="45" y="108" width="1110" height="515" rx="6" fill="#475569" fill-opacity="0.07" stroke="#475569" stroke-width="2"/>
+<text x="72" y="140" font-size="20" fill="#475569" font-weight="700" text-anchor="start">① 主控（Host Bridge）提供的可用 PCI Memory 地址池</text>
+<text x="72" y="168" font-size="15" fill="currentColor" font-weight="400" text-anchor="start">来源：固件 ACPI 或设备树 ranges 属性，例如 0xF0000000～0xF7FFFFFF（教学示意范围）</text>
+<rect x="90" y="192" width="720" height="398" rx="6" fill="#7c3aed" fill-opacity="0.1" stroke="#7c3aed" stroke-width="2"/>
+<text x="118" y="224" font-size="19" fill="#7c3aed" font-weight="700" text-anchor="start">② Root Port 60:01.2 的桥转发窗口（Type 1：0x20 Base / 0x22 Limit）</text>
+<text x="118" y="254" font-size="16.5" fill="currentColor" font-weight="700" text-anchor="start">教学窗口：0xF4000000～0xF40FFFFF（1 MB，对应 1 MB 硬件对齐粒度）</text>
+<text x="118" y="282" font-size="14.5" fill="currentColor" font-weight="400" text-anchor="start">桥硬件判断：Base ≤ 目标地址 ≤ Limit 时，才把 Memory TLP 转发到下游 Bus 0x62</text>
+<rect x="135" y="306" width="630" height="130" rx="6" fill="#0d9488" fill-opacity="0.13" stroke="#0d9488" stroke-width="2"/>
+<text x="450" y="338" font-size="19.5" fill="#0d9488" font-weight="700" text-anchor="middle">③ NVMe 62:00.0 的 BAR0 窗口（16 KB）</text>
+<text x="450" y="368" font-size="16.5" fill="currentColor" font-weight="700" text-anchor="middle">0xF4000000～0xF4003FFF（完整包含于 1 MB 桥窗口内）</text>
+<text x="450" y="398" font-size="14.5" fill="currentColor" font-weight="400" text-anchor="middle">设备硬件判断：Command.Mem=1 且地址落入 BAR0 时，由 NVMe 认领响应</text>
+<text x="450" y="424" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">（桥窗口内其余 0xF4004000～0xF40FFFFF 暂未分配给下游设备）</text>
+<rect x="185" y="464" width="530" height="96" rx="6" fill="#15803d" fill-opacity="0.15" stroke="#15803d" stroke-width="2"/>
+<text x="450" y="494" font-size="19" fill="#15803d" font-weight="700" text-anchor="middle">【放行并命中】VS 寄存器 0xF4000008</text>
+<text x="450" y="522" font-size="14.5" fill="currentColor" font-weight="400" text-anchor="middle">步骤 1：落入桥窗口 [0xF4000000, 0xF40FFFFF] → Root Port 转发</text>
+<text x="450" y="546" font-size="14.5" fill="currentColor" font-weight="400" text-anchor="middle">步骤 2：落入 BAR0 [0xF4000000, 0xF4003FFF] → NVMe 返回 VS 值</text>
+<line x1="450" y1="436" x2="450" y2="462" stroke="#15803d" stroke-width="2"/>
+<rect x="840" y="252" width="290" height="240" rx="6" fill="#b91c1c" fill-opacity="0.13" stroke="#b91c1c" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="985" y="288" font-size="17.5" fill="#b91c1c" font-weight="700" text-anchor="middle">【桥窗外拦截】0xF5000000</text>
+<text x="985" y="322" font-size="15.5" fill="currentColor" font-weight="400" text-anchor="middle">在主控资源池内，但</text>
+<text x="985" y="348" font-size="15.5" fill="#b91c1c" font-weight="700" text-anchor="middle">不在 0xF4000000～0xF40FFFFF</text>
+<text x="985" y="384" font-size="15.5" fill="currentColor" font-weight="700" text-anchor="middle">→ Root Port 60:01.2</text>
+<text x="985" y="410" font-size="15.5" fill="#b91c1c" font-weight="700" text-anchor="middle">不向 Bus 0x62 转发该请求</text>
+<text x="985" y="450" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">（注：桥未配置或窗口不足时，</text>
+<text x="985" y="472" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">pci_enable_resources 返回 -EINVAL）</text>
+<text x="600" y="662" font-size="15.5" fill="currentColor" font-weight="700" text-anchor="middle">Linux v6.6 分工：setup-bus.c 汇总并配置桥窗口（pci_setup_bridge_mmio），setup-res.c 将资源写回 BAR（pci_std_update_resource）。</text>
+</svg>
