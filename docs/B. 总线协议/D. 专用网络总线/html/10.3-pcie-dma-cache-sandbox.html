@@ -1,0 +1,732 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PCIe DMA 缓存一致性与 BusMaster 沙盘</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:#ffffff;--panel:#f6f8fa;--panel2:#eef2f7;--text:#1f2328;--muted:#57606a;--line:#cbd5e1;
+  --blue:#2563eb;--blue-bg:#dbeafe;--blue-border:#60a5fa;
+  --teal:#0d9488;--teal-bg:#ccfbf1;--teal-border:#2dd4bf;
+  --amber:#d97706;--amber-bg:#fef3c7;--amber-border:#fbbf24;
+  --purple:#7c3aed;--purple-bg:#ede9fe;--purple-border:#a78bfa;
+  --green:#15803d;--green-bg:#dcfce7;--green-border:#4ade80;
+  --red:#b91c1c;--red-bg:#fee2e2;--red-border:#f87171;
+  --slate:#475569;--slate-bg:#e2e8f0;--slate-border:#94a3b8;
+}
+@media(prefers-color-scheme:dark){
+  :root{
+    --bg:#0d1117;--panel:#161b22;--panel2:#1f2733;--text:#e6edf3;--muted:#8b949e;--line:#30363d;
+    --blue:#58a6ff;--blue-bg:#13233a;--blue-border:#1f6feb;
+    --teal:#39d353;--teal-bg:#122d25;--teal-border:#2ea043;
+    --amber:#e3b341;--amber-bg:#34260f;--amber-border:#9e6a03;
+    --purple:#bc8cff;--purple-bg:#271c3a;--purple-border:#8957e5;
+    --green:#56d364;--green-bg:#122d1f;--green-border:#238636;
+    --red:#ff7b72;--red-bg:#381619;--red-border:#f85149;
+    --slate:#9aa7b4;--slate-bg:#1f2733;--slate-border:#4a5568;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;padding:12px 16px 10px;background:var(--bg);color:var(--text);
+  font:13.5px/1.5 system-ui,"Microsoft YaHei","Segoe UI",sans-serif}
+h1{margin:0 0 2px;font-size:16px;line-height:1.4}
+.sub{margin:0 0 8px;font-size:12.5px;color:var(--muted)}
+.bar{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-bottom:7px}
+.bar-label{font-size:12px;font-weight:700;color:var(--muted)}
+button{font:inherit;cursor:pointer}
+.preset{border:1px solid var(--line);background:var(--panel);color:var(--text);
+  padding:4px 9px;border-radius:6px;font-size:12px;font-weight:600}
+.preset:hover{border-color:var(--blue-border)}
+.preset.active{background:var(--blue);color:#fff;border-color:var(--blue)}
+.preset.fault.active{background:var(--red);border-color:var(--red)}
+.ctrl{border:1px solid var(--line);background:var(--panel);color:var(--text);
+  padding:5px 11px;border-radius:5px;font-size:12.5px}
+.ctrl:hover:not(:disabled){border-color:var(--blue);color:var(--blue)}
+.ctrl:disabled{opacity:.45;cursor:default}
+.progress{display:flex;align-items:center;gap:9px;flex:1;min-width:200px}
+.track{height:7px;background:var(--panel2);border-radius:99px;overflow:hidden;flex:1}
+.fill{height:100%;background:var(--blue);width:20%;transition:width .25s}
+.stepnum{font-weight:700;font-size:12.5px;white-space:nowrap}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:7px}
+.chip{border:1px solid var(--line);background:var(--panel);color:var(--muted);
+  padding:2px 9px;border-radius:99px;font-size:12px;white-space:nowrap}
+.chip.done{border-color:var(--blue-border);color:var(--blue)}
+.chip.now{background:var(--blue-bg);border-color:var(--blue);color:var(--blue);font-weight:700}
+.stage{display:grid;grid-template-columns:1fr 96px 1.08fr 96px 1fr;gap:8px;align-items:stretch;margin-bottom:8px}
+.card{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:10px 11px;min-height:214px}
+.card h3{margin:0 0 7px;font-size:13.5px;display:flex;justify-content:space-between;align-items:center;gap:6px}
+.badge{display:inline-block;padding:1px 7px;border-radius:99px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.b-blue{background:var(--blue-bg);color:var(--blue);border:1px solid var(--blue-border)}
+.b-teal{background:var(--teal-bg);color:var(--teal);border:1px solid var(--teal-border)}
+.b-amber{background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber-border)}
+.b-purple{background:var(--purple-bg);color:var(--purple);border:1px solid var(--purple-border)}
+.b-green{background:var(--green-bg);color:var(--green);border:1px solid var(--green-border)}
+.b-red{background:var(--red-bg);color:var(--red);border:1px solid var(--red-border)}
+.b-slate{background:var(--slate-bg);color:var(--slate);border:1px solid var(--slate-border)}
+.cl{border:1.5px solid var(--line);background:var(--bg);border-radius:7px;padding:8px 9px}
+.cl-head{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px}
+.cl-title{font-size:12px;font-weight:700;color:var(--muted)}
+.cl-state{font-size:13px;font-weight:700;padding:1px 9px;border-radius:5px;border:1.5px solid}
+.st-invalid{background:var(--slate-bg);color:var(--slate);border-color:var(--slate-border)}
+.st-clean{background:var(--green-bg);color:var(--green);border-color:var(--green-border)}
+.st-dirty{background:var(--amber-bg);color:var(--amber);border-color:var(--amber-border)}
+.kv{display:flex;justify-content:space-between;align-items:center;gap:8px;
+  border:1px solid var(--line);background:var(--bg);border-radius:5px;padding:4px 8px;margin-top:5px;font-size:12.5px}
+.kv span{color:var(--muted)}
+.kv strong{font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+.mem{border:1.5px solid var(--line);background:var(--bg);border-radius:7px;padding:7px 9px;margin-bottom:6px}
+.mem.coh{border-color:var(--purple-border);background:var(--purple-bg)}
+.mem.str{border-color:var(--blue-border);background:var(--blue-bg)}
+.mem-title{font-size:12px;font-weight:700;margin-bottom:3px}
+.mem.coh .mem-title{color:var(--purple)}
+.mem.str .mem-title{color:var(--blue)}
+.mem-body{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;font-weight:700}
+.mem-note{font-size:11.5px;color:var(--muted);margin-top:2px}
+.link{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;
+  border:1px dashed var(--line);border-radius:8px;padding:6px 4px;text-align:center;font-size:11.5px;color:var(--muted)}
+.link .arrow{font-size:20px;font-weight:700;line-height:1}
+.link.on-amber{border-color:var(--amber-border);background:var(--amber-bg);color:var(--amber)}
+.link.on-teal{border-color:var(--teal-border);background:var(--teal-bg);color:var(--teal)}
+.link.on-red{border-color:var(--red-border);background:var(--red-bg);color:var(--red)}
+.link.on-blue{border-color:var(--blue-border);background:var(--blue-bg);color:var(--blue)}
+.own{display:flex;align-items:center;gap:8px;border:1.5px solid var(--line);background:var(--panel);
+  border-radius:7px;padding:6px 11px;margin-bottom:8px;font-size:13px}
+.own .tag{font-weight:700}
+.own.cpu{border-color:var(--blue-border);background:var(--blue-bg)}
+.own.cpu .tag{color:var(--blue)}
+.own.dev{border-color:var(--amber-border);background:var(--amber-bg)}
+.own.dev .tag{color:var(--amber)}
+.explain{border-radius:7px;border-left:4px solid var(--blue);background:var(--blue-bg);padding:8px 12px;margin-bottom:8px}
+.explain .e-title{font-weight:700;font-size:13.5px;margin-bottom:2px}
+.explain .e-api{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;color:var(--muted);margin-bottom:3px;word-break:break-all}
+.explain .e-desc{font-size:13px}
+.explain.fault{border-left-color:var(--red);background:var(--red-bg)}
+.verdict{display:flex;align-items:center;gap:8px;border:1.5px solid var(--line);background:var(--panel);
+  border-radius:7px;padding:6px 11px;margin-bottom:8px;font-size:13px;font-weight:700;color:var(--muted)}
+.verdict.ok{border-color:var(--green-border);background:var(--green-bg);color:var(--green)}
+.verdict.fail{border-color:var(--red-border);background:var(--red-bg);color:var(--red)}
+.foot{font-size:11.5px;color:var(--muted);line-height:1.55}
+.foot code{font-family:ui-monospace,Consolas,monospace;background:var(--panel2);padding:0 4px;border-radius:3px}
+noscript{display:block;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:10px 12px;margin-top:8px;font-size:13px}
+</style>
+</head>
+<body>
+
+<h1>PCIe DMA 缓存一致性与 BusMaster 沙盘（NVMe 0000:62:00.0）</h1>
+<p class="sub">主实例：Gen4 x4 NVMe <code>0000:62:00.0</code>（0x1234:0x5678），BAR0 = 0xf4000000～0xf4003fff（16 KB），MSI-X 4 向量（Vector Table = BAR0+0x2000，PBA = BAR0+0x3000），Coherent 描述符 64 B，Streaming 缓冲 4 KB。</p>
+
+<div class="bar" id="presets">
+  <span class="bar-label">场景预设：</span>
+  <button class="preset" type="button" data-sc="0">① 正常发送（TO_DEVICE + Clean）</button>
+  <button class="preset" type="button" data-sc="1">② 正常接收（FROM_DEVICE + Invalidate）</button>
+  <button class="preset fault" type="button" data-sc="2">③ 故障：接收漏调 dma_sync_single_for_cpu</button>
+  <button class="preset fault" type="button" data-sc="3">④ 故障：方向参数写反</button>
+  <button class="preset fault" type="button" data-sc="4">⑤ 故障：漏调 pci_set_master()</button>
+</div>
+
+<div class="bar">
+  <button class="ctrl" id="btn-prev" type="button">◀ 上一步</button>
+  <button class="ctrl" id="btn-next" type="button">下一步 ▶</button>
+  <button class="ctrl" id="btn-play" type="button">▶ 自动播放</button>
+  <button class="ctrl" id="btn-reset" type="button">↺ 重置</button>
+  <div class="progress">
+    <span class="stepnum" id="step-num">步骤 1 / 5</span>
+    <div class="track"><div class="fill" id="step-fill"></div></div>
+    <span class="badge b-blue" id="sc-badge">场景</span>
+  </div>
+</div>
+
+<div class="chips" id="chips"></div>
+
+<div class="stage">
+  <section class="card">
+    <h3><span>CPU 核 + L1/L2 Cache</span><span class="badge b-blue">Cache Line 64 B</span></h3>
+    <div class="cl">
+      <div class="cl-head"><span class="cl-title">Write-Back Cache Line</span><span class="cl-state st-invalid" id="cl-state">Invalid</span></div>
+      <div class="kv"><span>缓存内容</span><strong id="cl-content">—</strong></div>
+      <div class="kv"><span>CPU 读到的值</span><strong id="cl-read">—</strong></div>
+    </div>
+    <div class="kv"><span>CPU 最近动作</span><strong id="cpu-act">—</strong></div>
+  </section>
+
+  <div class="link" id="link1"><span class="arrow" id="link1-arrow">→</span><span id="link1-text">无总线动作</span></div>
+
+  <section class="card">
+    <h3><span>DRAM 物理内存</span><span class="badge b-slate">设备 DMA 唯一真相</span></h3>
+    <div class="mem coh">
+      <div class="mem-title">Coherent 描述符 64 B（不可缓存）</div>
+      <div class="mem-body" id="desc-val">（尚未填写）</div>
+      <div class="mem-note">CPU 与设备直访同一份内存，无需 Cache 同步</div>
+    </div>
+    <div class="mem str">
+      <div class="mem-title">Streaming 缓冲 4 KB（可缓存）</div>
+      <div class="mem-body" id="stream-val">D0 旧数据</div>
+      <div class="mem-note" id="sync-val">与 Cache 的关系：待定</div>
+    </div>
+  </section>
+
+  <div class="link" id="link2"><span class="arrow" id="link2-arrow">→</span><span id="link2-text">无总线动作</span></div>
+
+  <section class="card">
+    <h3><span>NVMe 0000:62:00.0</span><span class="badge b-teal">Gen4 x4</span></h3>
+    <div class="kv"><span>Command.Mem（bit1）</span><strong id="dev-mem">1</strong></div>
+    <div class="kv"><span>Command.BusMaster（bit2）</span><strong id="dev-bm">1</strong></div>
+    <div class="kv"><span>DMA 引擎</span><strong id="dev-dma">空闲</strong></div>
+    <div class="kv"><span>MSI-X（BAR0+0x2000）</span><strong id="dev-msix">未触发</strong></div>
+    <div class="kv"><span>门铃 BAR0+偏移</span><strong id="dev-db">未写</strong></div>
+  </section>
+</div>
+
+<div class="own cpu" id="own-bar"><span class="tag" id="own-tag">所有权：CPU 拥有</span><span id="own-note">CPU 可以自由读写 4 KB 缓冲区</span></div>
+
+<div class="explain" id="explain" aria-live="polite">
+  <div class="e-title" id="e-title">—</div>
+  <div class="e-api" id="e-api">—</div>
+  <div class="e-desc" id="e-desc">—</div>
+</div>
+
+<div class="verdict" id="verdict">结论：尚未到结论步</div>
+
+<div class="foot">
+  读法：左栏是 CPU 私有副本，中栏是 CPU 与设备共享的 DRAM，右栏是设备 DMA 视角；两个箭头格显示当前这一步在 CPU 与 DRAM、DRAM 与设备之间发生的总线动作。
+  方向参数决定内核做哪个 Cache 动作：<code>DMA_TO_DEVICE</code> → Clean（刷回 DRAM），<code>DMA_FROM_DEVICE</code> → Invalidate（作废旧副本）；
+  <code>Command.BusMaster=0</code> 时设备发起的 Memory TLP 会被上游拒绝。
+</div>
+
+<noscript>
+  <strong>本沙盘需要 JavaScript 才能步进演示；以下是完整文字版结论。</strong>
+  <p>主实例：Gen4 x4 NVMe 0000:62:00.0（0x1234:0x5678），BAR0 = 0xf4000000～0xf4003fff（16 KB），MSI-X 4 向量（Vector Table = BAR0+0x2000，PBA = BAR0+0x3000），Coherent 描述符 64 B，Streaming 缓冲 4 KB。</p>
+  <p>① 正常发送：CPU 写 4 KB 进缓冲区，Cache Line 变 Dirty 而 DRAM 仍是旧数据 → <code>dma_map_single(dev, buf, 4096, DMA_TO_DEVICE)</code> 按方向执行 Clean，把 Dirty 行刷回 DRAM → 写 Coherent 描述符并敲 BAR0 门铃 → 设备发 Memory Read TLP 从 DRAM 读走新数据 → <code>dma_unmap_single()</code> 归还所有权。结果：设备读到新数据。</p>
+  <p>② 正常接收：<code>dma_map_single(dev, buf, 4096, DMA_FROM_DEVICE)</code> 把缓冲区借给设备 → 敲门铃后设备发 Memory Write TLP 把新数据写进 DRAM → 设备发 MSI-X（Posted Write 到 BAR0+0x2000 表项指向的地址）通知 CPU → <code>dma_sync_single_for_cpu(dev, dma, 4096, DMA_FROM_DEVICE)</code> 执行 Invalidate 作废 Cache 旧副本 → CPU 读穿透到 DRAM 拿到新数据。</p>
+  <p>③ 故障（接收漏调 sync）：CPU 读缓冲区时命中仍有效的 Cache 旧副本，读到旧数据；现象偶发、与负载相关。</p>
+  <p>④ 故障（方向写反）：发送时误传 <code>DMA_FROM_DEVICE</code>，内核不做 Clean，DRAM 停在旧数据，设备读走旧内容。</p>
+  <p>⑤ 故障（漏调 <code>pci_set_master()</code>）：Command.BusMaster 保持 0，MMIO 读写全部正常，但设备发起的 Memory TLP 被上游拒绝，DMA 静默失败；补调后立刻恢复，判据是 <code>lspci -v</code> 的 Control 行出现 BusMaster+。</p>
+</noscript>
+
+<script>
+(function () {
+  "use strict";
+
+  var SCENARIOS = [
+    {
+      name: "正常发送",
+      steps: [
+        {
+          title: "① CPU 写 4 KB 到缓冲区",
+          api: "memcpy(buf, src, 4096);   /* 普通 CPU 写，未做任何 DMA 处理 */",
+          desc: "CPU 的写先落在 Cache 里：Cache Line 变为 Dirty，DRAM 中仍是旧数据。此时若设备直接读 DRAM，读到的是旧值。",
+          cl: { state: "Dirty", content: "D1 新数据", read: "D1 新数据" },
+          cpuAct: "写缓冲区",
+          desc64: "（尚未填写）",
+          stream: "D0 旧数据",
+          sync: "与 Cache 的关系：不一致（DRAM 落后）",
+          dev: { mem: "1", bm: "1", dma: "空闲", msix: "未触发", db: "未写" },
+          own: "cpu",
+          link1: { text: "无总线动作", dir: "none", tone: "" },
+          link2: { text: "无总线动作", dir: "none", tone: "" }
+        },
+        {
+          title: "② dma_map_single(…, DMA_TO_DEVICE)：执行 Clean",
+          api: "dma = dma_map_single(&pdev->dev, buf, 4096, DMA_TO_DEVICE);",
+          desc: "TO_DEVICE 表示设备即将读走这段内存，内核在 map 时对相应 Cache 行执行 Clean：Dirty → Clean，新数据刷回 DRAM。",
+          cl: { state: "Clean", content: "D1 新数据", read: "D1 新数据" },
+          cpuAct: "调用 DMA API",
+          desc64: "（尚未填写）",
+          stream: "D1 新数据",
+          sync: "与 Cache 的关系：一致（Clean 已刷回）",
+          dev: { mem: "1", bm: "1", dma: "空闲", msix: "未触发", db: "未写" },
+          own: "dev",
+          link1: { text: "Clean 刷回", dir: "right", tone: "on-amber" },
+          link2: { text: "无总线动作", dir: "none", tone: "" }
+        },
+        {
+          title: "③ 写 Coherent 描述符并敲 BAR0 门铃",
+          api: "writel(lower_32_bits(dma), bar0 + REG_ADDR_LO); writel(DOORBELL, bar0 + REG_DB);",
+          desc: "描述符在 64 B Coherent 区，CPU 与设备直访同一份内存，无需任何 Cache 同步；敲门铃是一次 MMIO 写，设备开始取指。",
+          cl: { state: "Clean", content: "D1 新数据", read: "D1 新数据" },
+          cpuAct: "MMIO 写 BAR0",
+          desc64: "addr=0x1a2b0000 len=4096",
+          stream: "D1 新数据",
+          sync: "与 Cache 的关系：一致（Clean 已刷回）",
+          dev: { mem: "1", bm: "1", dma: "取指 → 启动", msix: "未触发", db: "已写" },
+          own: "dev",
+          link1: { text: "无总线动作", dir: "none", tone: "" },
+          link2: { text: "MMIO 门铃", dir: "right", tone: "on-blue" }
+        },
+        {
+          title: "④ NVMe DMA 引擎从 DRAM 读走新数据",
+          api: "（硬件动作）设备发 Memory Read TLP，目标＝描述符里的总线地址",
+          desc: "设备只访问 DRAM，看不到 CPU 的 Cache。由于第 ② 步已经 Clean，设备读到的是与 CPU 一致的新数据。",
+          cl: { state: "Clean", content: "D1 新数据", read: "D1 新数据" },
+          cpuAct: "等待中断",
+          desc64: "addr=0x1a2b0000 len=4096",
+          stream: "D1 新数据",
+          sync: "与 Cache 的关系：一致（Clean 已刷回）",
+          dev: { mem: "1", bm: "1", dma: "Memory Read TLP", msix: "未触发", db: "已写" },
+          own: "dev",
+          link1: { text: "无总线动作", dir: "none", tone: "" },
+          link2: { text: "Memory Read", dir: "right", tone: "on-teal" },
+          verdict: { ok: true, text: "【放行】设备读到新数据 D1：发送路径一致" }
+        },
+        {
+          title: "⑤ dma_unmap_single 归还所有权",
+          api: "dma_unmap_single(&pdev->dev, dma, 4096, DMA_TO_DEVICE);",
+          desc: "TO_DEVICE 方向下 unmap 没有额外 Cache 操作，只归还所有权：CPU 可以重新读写这块缓冲区，准备下一次传输。",
+          cl: { state: "Clean", content: "D1 新数据", read: "D1 新数据" },
+          cpuAct: "调用 DMA API",
+          desc64: "addr=0x1a2b0000 len=4096",
+          stream: "D1 新数据",
+          sync: "与 Cache 的关系：一致（Clean 已刷回）",
+          dev: { mem: "1", bm: "1", dma: "空闲", msix: "未触发", db: "已写" },
+          own: "cpu",
+          link1: { text: "无总线动作", dir: "none", tone: "" },
+          link2: { text: "无总线动作", dir: "none", tone: "" },
+          verdict: { ok: true, text: "[OK] 发送闭环完成：CPU 与设备看到同一份新数据" }
+        }
+      ]
+    },
+    {
+      name: "正常接收",
+      steps: [
+        {
+          title: "① dma_map_single(…, DMA_FROM_DEVICE)：缓冲区借给设备",
+          api: "dma = dma_map_single(&pdev->dev, buf, 4096, DMA_FROM_DEVICE);",
+          desc: "接收方向：CPU 交出缓冲区所有权，设备写完之前 CPU 不许读写；Cache 里可能还留着上一次访问留下的旧副本。",
+          cl: { state: "Clean", content: "D0 旧副本", read: "D0 旧副本" },
+          cpuAct: "调用 DMA API",
+          desc64: "（尚未填写）",
+          stream: "D0 旧数据",
+          sync: "与 Cache 的关系：一致（都是旧数据）",
+          dev: { mem: "1", bm: "1", dma: "空闲", msix: "未触发", db: "未写" },
+          own: "dev",
+          link1: { text: "无总线动作", dir: "none", tone: "" },
+          link2: { text: "无总线动作", dir: "none", tone: "" }
+        },
+        {
+          title: "② 写 Coherent 描述符并敲 BAR0 门铃",
+          api: "writel(dma, bar0 + REG_ADDR_LO); writel(len, bar0 + REG_LEN); writel(DOORBELL, bar0 + REG_DB);",
+          desc: "描述符在 Coherent 区，无需同步；门铃是一次 MMIO 写，设备开始按描述符里的总线地址搬运数据。",
+          cl: { state: "Clean", content: "D0 旧副本", read: "D0 旧副本" },
+          cpuAct: "MMIO 写 BAR0",
+          desc64: "addr=0x1a2b0000 len=4096",
+          stream: "D0 旧数据",
+          sync: "与 Cache 的关系：一致（都是旧数据）",
+          dev: { mem: "1", bm: "1", dma: "取指 → 启动", msix: "未触发", db: "已写" },
+          own: "dev",
+          link1: { text: "无总线动作", dir: "none", tone: "" },
+          link2: { text: "MMIO 门铃", dir: "right", tone: "on-blue" }
+        },
+        {
+          title: "③ NVMe DMA 引擎把新数据写进 DRAM",
+          api: "（硬件动作）设备发 Memory Write TLP，目标＝描述符里的总线地址",
+          desc: "设备写的是 DRAM，CPU 的 Cache 不会自动失效：此刻 DRAM 是新数据、Cache 还是旧副本，两份数据不一致。",
+          cl: { state: "Clean", content: "D0 旧副本", read: "D0 旧副本" },
+          cpuAct: "等待中断",
+          desc64: "addr=0x1a2b0000 len=4096",
+          stream: "D1 新数据",
+          sync: "与 Cache 的关系：不一致（DRAM 已更新）",
+          dev: { mem: "1", bm: "1", dma: "Memory Write TLP", msix: "未触发", db: "已写" },
+          own: "dev",
+          link1: { text: "无总线动作", dir: "none", tone: "" },
+          link2: { text: "Memory Write", dir: "left", tone: "on-teal" }
+        },
+        {
+          title: "④ 设备发 MSI-X 中断通知 CPU",
+          api: "（硬件动作）Posted Write → BAR0+0x2000 表项指向的地址",
+          desc: "MSI-X 本身就是一次内存写（Posted Write），不经过 CPU Cache；中断处理函数被唤醒，开始走软件收尾流程。",
+          cl: { state: "Clean", content: "D0 旧副本", read: "D0 旧副本" },
+          cpuAct: "进入中断处理",
+          desc64: "addr=0x1a2b0000 len=4096",
+          stream: "D1 新数据",
+          sync: "与 Cache 的关系：不一致（DRAM 已更新）",
+          dev: { mem: "1", bm: "1", dma: "传输完成", msix: "Posted Write 已送达", db: "已写" },
+          own: "dev",
+          link1: { text: "无总线动作", dir: "none", tone: "" },
+          link2: { text: "MSI-X 中断", dir: "right", tone: "on-amber" }
+        },
+        {
+          title: "⑤ dma_sync_single_for_cpu(…, DMA_FROM_DEVICE)：Invalidate",
+          api: "dma_sync_single_for_cpu(&pdev->dev, dma, 4096, DMA_FROM_DEVICE); dma_unmap_single(&pdev->dev, dma, 4096, DMA_FROM_DEVICE);",
+          desc: "FROM_DEVICE 方向执行 Invalidate：作废 Cache 里的旧副本，CPU 之后的读穿透到 DRAM，拿到设备写入的新数据；unmap 归还所有权。",
+          cl: { state: "Invalid", content: "（已作废）", read: "D1 新数据" },
+          cpuAct: "读缓冲区",
+          desc64: "addr=0x1a2b0000 len=4096",
+          stream: "D1 新数据",
+          sync: "与 Cache 的关系：一致（旧副本已作废）",
+          dev: { mem: "1", bm: "1", dma: "空闲", msix: "Posted Write 已送达", db: "已写" },
+          own: "cpu",
+          link1: { text: "Invalidate 作废", dir: "left", tone: "on-amber" },
+          link2: { text: "无总线动作", dir: "none", tone: "" },
+          verdict: { ok: true, text: "[OK] 接收闭环完成：CPU 读到设备写入的新数据 D1" }
+        }
+      ]
+    },
+    {
+      name: "故障：接收漏调 sync",
+      steps: [
+        {
+          title: "① dma_map_single(…, DMA_FROM_DEVICE)：缓冲区借给设备",
+          api: "dma = dma_map_single(&pdev->dev, buf, 4096, DMA_FROM_DEVICE);",
+          desc: "接收方向：CPU 交出所有权，Cache 里留着上一次访问的旧副本。这一步与正常接收完全相同。",
+          cl: { state: "Clean", content: "D0 旧副本", read: "D0 旧副本" },
+          cpuAct: "调用 DMA API",
+          desc64: "（尚未填写）",
+          stream: "D0 旧数据",
+          sync: "与 Cache 的关系：一致（都是旧数据）",
+          dev: { mem: "1", bm: "1", dma: "空闲", msix: "未触发", db: "未写" },
+          own: "dev",
+          link1: { text: "无总线动作", dir: "none", tone: "" },
+          link2: { text: "无总线动作", dir: "none", tone: "" }
+        },
+        {
+          title: "② 写描述符并敲 BAR0 门铃",
+          api: "writel(dma, bar0 + REG_ADDR_LO); writel(DOORBELL, bar0 + REG_DB);",
+          desc: "CPU 侧一切正常：描述符写进 Coherent 区，门铃写进 BAR0，寄存器读回值也正确。",
+          cl: { state: "Clean", content: "D0 旧副本", read: "D0 旧副本" },
+          cpuAct: "MMIO 写 BAR0",
+          desc64: "addr=0x1a2b0000 len=4096",
+          stream: "D0 旧数据",
+          sync: "与 Cache 的关系：一致（都是旧数据）",
+          dev: { mem: "1", bm: "1", dma: "取指 → 启动", msix: "未触发", db: "已写" },
+          own: "dev",
+          link1: { text: "无总线动作", dir: "none", tone: "" },
+          link2: { text: "MMIO 门铃", dir: "right", tone: "on-blue" }
+        },
+        {
+          title: "③ NVMe DMA 引擎把新数据写进 DRAM",
+          api: "（硬件动作）设备发 Memory Write TLP",
+          desc: "设备写的是 DRAM：DRAM 已经变成新数据，而 CPU 的 Cache 仍保留旧副本，两份数据开始分叉。",
+          cl: { state: "Clean", content: "D0 旧副本", read: "D0 旧副本" },
+          cpuAct: "等待中断",
+          desc64: "addr=0x1a2b0000 len=4096",
+          stream: "D1 新数据",
+          sync: "与 Cache 的关系：不一致（DRAM 已更新）",
+          dev: { mem: "1", bm: "1", dma: "Memory Write TLP", msix: "未触发", db: "已写" },
+          own: "dev",
+          link1: { text: "无总线动作", dir: "none", tone: "" },
+          link2: { text: "Memory Write", dir: "left", tone: "on-teal" }
+        },
+        {
+          title: "④ 设备发 MSI-X 中断",
+          api: "（硬件动作）Posted Write → BAR0+0x2000 表项指向的地址",
+          desc: "中断正常到达，传输本身完全成功——这正是该故障难查的原因：硬件侧没有任何异常迹象。",
+          cl: { state: "Clean", content: "D0 旧副本", read: "D0 旧副本" },
+          cpuAct: "进入中断处理",
+          desc64: "addr=0x1a2b0000 len=4096",
+          stream: "D1 新数据",
+          sync: "与 Cache 的关系：不一致（DRAM 已更新）",
+          dev: { mem: "1", bm: "1", dma: "传输完成", msix: "Posted Write 已送达", db: "已写" },
+          own: "dev",
+          link1: { text: "无总线动作", dir: "none", tone: "" },
+          link2: { text: "MSI-X 中断", dir: "right", tone: "on-amber" }
+        },
+        {
+          title: "⑤ CPU 直接读缓冲区（漏调 dma_sync_single_for_cpu）",
+          api: "/* 缺少：dma_sync_single_for_cpu(&pdev->dev, dma, 4096, DMA_FROM_DEVICE); */",
+          desc: "Cache 里的旧副本仍然有效，CPU 读命中 Cache，拿到的还是旧数据 D0——设备明明已经把新数据写进了 DRAM。",
+          cl: { state: "Clean", content: "D0 旧副本", read: "D0 旧副本（错！）" },
+          cpuAct: "读缓冲区",
+          desc64: "addr=0x1a2b0000 len=4096",
+          stream: "D1 新数据",
+          sync: "与 Cache 的关系：不一致（Cache 命中旧副本）",
+          dev: { mem: "1", bm: "1", dma: "空闲", msix: "Posted Write 已送达", db: "已写" },
+          own: "cpu",
+          link1: { text: "命中旧 Cache", dir: "left", tone: "on-red" },
+          link2: { text: "无总线动作", dir: "none", tone: "" },
+          verdict: { ok: false, text: "【拦截】CPU 读到旧数据 D0：偶发、与负载相关、最难查的一类驱动 bug" }
+        }
+      ]
+    },
+    {
+      name: "故障：方向参数写反",
+      steps: [
+        {
+          title: "① CPU 写 4 KB 到缓冲区",
+          api: "memcpy(buf, src, 4096);",
+          desc: "与正常发送相同：Cache Line 变 Dirty，DRAM 里还是旧数据。",
+          cl: { state: "Dirty", content: "D1 新数据", read: "D1 新数据" },
+          cpuAct: "写缓冲区",
+          desc64: "（尚未填写）",
+          stream: "D0 旧数据",
+          sync: "与 Cache 的关系：不一致（DRAM 落后）",
+          dev: { mem: "1", bm: "1", dma: "空闲", msix: "未触发", db: "未写" },
+          own: "cpu",
+          link1: { text: "无总线动作", dir: "none", tone: "" },
+          link2: { text: "无总线动作", dir: "none", tone: "" }
+        },
+        {
+          title: "② dma_map_single(…, DMA_FROM_DEVICE)：方向写反",
+          api: "dma = dma_map_single(&pdev->dev, buf, 4096, DMA_FROM_DEVICE);   /* 发送路径误用接收方向 */",
+          desc: "FROM_DEVICE 告诉内核「设备要写、CPU 不读」，内核不会把 Dirty 行刷回 DRAM：Cache 仍是 Dirty，DRAM 仍是旧数据。",
+          cl: { state: "Dirty", content: "D1 新数据", read: "D1 新数据" },
+          cpuAct: "调用 DMA API",
+          desc64: "（尚未填写）",
+          stream: "D0 旧数据",
+          sync: "与 Cache 的关系：不一致（没有 Clean）",
+          dev: { mem: "1", bm: "1", dma: "空闲", msix: "未触发", db: "未写" },
+          own: "dev",
+          link1: { text: "（未 Clean）", dir: "none", tone: "on-red" },
+          link2: { text: "无总线动作", dir: "none", tone: "" }
+        },
+        {
+          title: "③ 敲门铃，设备从 DRAM 读走旧数据",
+          api: "writel(DOORBELL, bar0 + REG_DB);   /* 设备发 Memory Read TLP */",
+          desc: "设备读的是 DRAM 里的旧数据 D0，发送内容错乱；CPU 侧却以为自己的新数据已经发出去了，没有任何报错。",
+          cl: { state: "Dirty", content: "D1 新数据", read: "D1 新数据" },
+          cpuAct: "等待中断",
+          desc64: "addr=0x1a2b0000 len=4096",
+          stream: "D0 旧数据",
+          sync: "与 Cache 的关系：不一致（没有 Clean）",
+          dev: { mem: "1", bm: "1", dma: "Memory Read TLP", msix: "未触发", db: "已写" },
+          own: "dev",
+          link1: { text: "（未 Clean）", dir: "none", tone: "on-red" },
+          link2: { text: "Memory Read", dir: "right", tone: "on-teal" },
+          verdict: { ok: false, text: "【拦截】设备读到旧数据 D0：方向参数必须与数据流向一致" }
+        },
+        {
+          title: "④ 改正为 DMA_TO_DEVICE 重做一遍",
+          api: "dma = dma_map_single(&pdev->dev, buf, 4096, DMA_TO_DEVICE);",
+          desc: "方向参数是内核选择 Cache 动作的唯一依据：TO_DEVICE 触发 Clean，FROM_DEVICE 触发 Invalidate。改正后同一条路径立刻正确。",
+          cl: { state: "Clean", content: "D1 新数据", read: "D1 新数据" },
+          cpuAct: "调用 DMA API",
+          desc64: "addr=0x1a2b0000 len=4096",
+          stream: "D1 新数据",
+          sync: "与 Cache 的关系：一致（Clean 已刷回）",
+          dev: { mem: "1", bm: "1", dma: "Memory Read TLP", msix: "未触发", db: "已写" },
+          own: "dev",
+          link1: { text: "Clean 刷回", dir: "right", tone: "on-amber" },
+          link2: { text: "Memory Read", dir: "right", tone: "on-teal" },
+          verdict: { ok: true, text: "[OK] 改正方向后设备读到新数据 D1" }
+        }
+      ]
+    },
+    {
+      name: "故障：漏调 pci_set_master",
+      steps: [
+        {
+          title: "① probe 走到 pcim_enable_device + pcim_iomap_regions",
+          api: "pcim_enable_device(pdev); pcim_iomap_regions(pdev, BIT(0), \"my_drv\");",
+          desc: "Command.Mem=1，BAR0 开始解码：MMIO 读写全部正常。这也是最容易误判「设备是好的」的阶段。",
+          cl: { state: "Clean", content: "D1 新数据", read: "D1 新数据" },
+          cpuAct: "映射 BAR0",
+          desc64: "（尚未填写）",
+          stream: "D1 新数据",
+          sync: "与 Cache 的关系：一致",
+          dev: { mem: "1", bm: "0", dma: "空闲", msix: "未触发", db: "未写" },
+          own: "cpu",
+          link1: { text: "无总线动作", dir: "none", tone: "" },
+          link2: { text: "无总线动作", dir: "none", tone: "" }
+        },
+        {
+          title: "② 漏调 pci_set_master()：Command.BusMaster 保持 0",
+          api: "/* 缺少：pci_set_master(pdev); */",
+          desc: "设备作为 Target 响应 MMIO 没问题，但设备自己发起的 Memory 读写 TLP 没有总线主控权，会被上游拒绝。",
+          cl: { state: "Clean", content: "D1 新数据", read: "D1 新数据" },
+          cpuAct: "（未调用）",
+          desc64: "（尚未填写）",
+          stream: "D1 新数据",
+          sync: "与 Cache 的关系：一致",
+          dev: { mem: "1", bm: "0", dma: "空闲", msix: "未触发", db: "未写" },
+          own: "cpu",
+          link1: { text: "无总线动作", dir: "none", tone: "" },
+          link2: { text: "BusMaster=0", dir: "none", tone: "on-red" }
+        },
+        {
+          title: "③ dma_map_single + 写描述符 + 敲门铃：CPU 侧全部正常",
+          api: "dma = dma_map_single(&pdev->dev, buf, 4096, DMA_TO_DEVICE); writel(DOORBELL, bar0 + REG_DB);",
+          desc: "Clean 完成、描述符写好、门铃写进去，寄存器读回值也正确——这些动作都不需要 Bus Master，所以看不出任何异常。",
+          cl: { state: "Clean", content: "D1 新数据", read: "D1 新数据" },
+          cpuAct: "MMIO 写 BAR0",
+          desc64: "addr=0x1a2b0000 len=4096",
+          stream: "D1 新数据",
+          sync: "与 Cache 的关系：一致（Clean 已刷回）",
+          dev: { mem: "1", bm: "0", dma: "取指 → 启动", msix: "未触发", db: "已写" },
+          own: "dev",
+          link1: { text: "Clean 刷回", dir: "right", tone: "on-amber" },
+          link2: { text: "BusMaster=0", dir: "none", tone: "on-red" }
+        },
+        {
+          title: "④ 设备试图发 Memory Read TLP：被上游拦截",
+          api: "（硬件动作）设备无总线主控权，TLP 在上游被拒绝",
+          desc: "没有报错、没有中断、数据永远不来：寄存器读写全部正常，DMA 却静默失败——这是漏调 pci_set_master 的典型症状。",
+          cl: { state: "Clean", content: "D1 新数据", read: "D1 新数据" },
+          cpuAct: "等待中断（永不触发）",
+          desc64: "addr=0x1a2b0000 len=4096",
+          stream: "D1 新数据",
+          sync: "与 Cache 的关系：一致（Clean 已刷回）",
+          dev: { mem: "1", bm: "0", dma: "【拦截】TLP 被拒", msix: "未触发", db: "已写" },
+          own: "dev",
+          link1: { text: "无总线动作", dir: "none", tone: "" },
+          link2: { text: "【拦截】", dir: "right", tone: "on-red" },
+          verdict: { ok: false, text: "【拦截】DMA 静默失败：MMIO 正常但数据不动" }
+        },
+        {
+          title: "⑤ 补调 pci_set_master() 后重试",
+          api: "pci_set_master(pdev);   /* 置 Command.BusMaster = 1 */",
+          desc: "设备获准发起 Memory TLP，同一条路径立刻跑通。判据：lspci -v 的 Control 行出现 BusMaster+。",
+          cl: { state: "Clean", content: "D1 新数据", read: "D1 新数据" },
+          cpuAct: "MMIO 写 BAR0",
+          desc64: "addr=0x1a2b0000 len=4096",
+          stream: "D1 新数据",
+          sync: "与 Cache 的关系：一致（Clean 已刷回）",
+          dev: { mem: "1", bm: "1", dma: "Memory Read TLP", msix: "未触发", db: "已写" },
+          own: "dev",
+          link1: { text: "无总线动作", dir: "none", tone: "" },
+          link2: { text: "Memory Read", dir: "right", tone: "on-teal" },
+          verdict: { ok: true, text: "[OK] 补调后 DMA 正常：设备读到新数据 D1" }
+        }
+      ]
+    }
+  ];
+
+  var cur = 0;
+  var idx = 0;
+  var timer = null;
+
+  function $(id) { return document.getElementById(id); }
+
+  function setTone(el, base, tone) { el.className = base + (tone ? " " + tone : ""); }
+
+  function renderLink(prefix, link) {
+    var box = $(prefix);
+    var arrow = $(prefix + "-arrow");
+    var text = $(prefix + "-text");
+    box.className = "link" + (link.tone ? " " + link.tone : "");
+    arrow.textContent = link.dir === "left" ? "←" : link.dir === "right" ? "→" : "·";
+    text.textContent = link.text;
+  }
+
+  function renderChips(sc) {
+    var box = $("chips");
+    box.innerHTML = "";
+    for (var i = 0; i < sc.steps.length; i++) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip" + (i === idx ? " now" : i < idx ? " done" : "");
+      b.textContent = sc.steps[i].title;
+      b.setAttribute("data-idx", String(i));
+      box.appendChild(b);
+    }
+  }
+
+  function render() {
+    var sc = SCENARIOS[cur];
+    var st = sc.steps[idx];
+
+    var presets = document.querySelectorAll("#presets .preset");
+    for (var i = 0; i < presets.length; i++) {
+      presets[i].classList.toggle("active", Number(presets[i].getAttribute("data-sc")) === cur);
+    }
+
+    renderChips(sc);
+
+    $("step-num").textContent = "步骤 " + (idx + 1) + " / " + sc.steps.length;
+    $("step-fill").style.width = ((idx + 1) / sc.steps.length * 100) + "%";
+    $("sc-badge").textContent = sc.name;
+
+    var stateEl = $("cl-state");
+    stateEl.textContent = st.cl.state;
+    stateEl.className = "cl-state st-" + st.cl.state.toLowerCase();
+    $("cl-content").textContent = st.cl.content;
+    $("cl-read").textContent = st.cl.read;
+    $("cpu-act").textContent = st.cpuAct;
+
+    $("desc-val").textContent = st.desc64;
+    $("stream-val").textContent = st.stream;
+    $("sync-val").textContent = st.sync;
+
+    $("dev-mem").textContent = st.dev.mem;
+    $("dev-bm").textContent = st.dev.bm;
+    $("dev-dma").textContent = st.dev.dma;
+    $("dev-msix").textContent = st.dev.msix;
+    $("dev-db").textContent = st.dev.db;
+    $("dev-bm").style.color = st.dev.bm === "1" ? "var(--green)" : "var(--red)";
+    $("dev-dma").style.color = st.dev.dma.indexOf("拦截") >= 0 ? "var(--red)" : "var(--text)";
+    $("dev-msix").style.color = st.dev.msix.indexOf("已送达") >= 0 ? "var(--purple)" : "var(--muted)";
+
+    renderLink("link1", st.link1);
+    renderLink("link2", st.link2);
+
+    var own = $("own-bar");
+    own.className = "own " + st.own;
+    if (st.own === "cpu") {
+      $("own-tag").textContent = "所有权：CPU 拥有";
+      $("own-note").textContent = "CPU 可以自由读写这 4 KB 缓冲区";
+    } else {
+      $("own-tag").textContent = "所有权：设备借用";
+      $("own-note").textContent = "map 与 unmap 之间 CPU 禁止读写、禁止 kfree；提前释放的破坏要等 DMA 引擎碰巧写到那片内存才发作";
+    }
+
+    $("e-title").textContent = st.title;
+    $("e-api").textContent = st.api;
+    $("e-desc").textContent = st.desc;
+    $("explain").className = "explain" + (st.verdict && !st.verdict.ok ? " fault" : "");
+
+    var v = $("verdict");
+    if (st.verdict) {
+      v.className = "verdict " + (st.verdict.ok ? "ok" : "fail");
+      v.textContent = st.verdict.text;
+    } else {
+      v.className = "verdict";
+      v.textContent = "结论：尚未到结论步";
+    }
+
+    $("btn-prev").disabled = idx === 0;
+    $("btn-next").disabled = idx === sc.steps.length - 1;
+  }
+
+  function stopPlay() {
+    if (timer) { clearInterval(timer); timer = null; }
+    $("btn-play").textContent = "▶ 自动播放";
+  }
+
+  function go(i) {
+    var n = SCENARIOS[cur].steps.length;
+    idx = Math.max(0, Math.min(n - 1, i));
+    render();
+  }
+
+  function play() {
+    if (timer) { stopPlay(); return; }
+    $("btn-play").textContent = "■ 暂停";
+    timer = setInterval(function () {
+      var n = SCENARIOS[cur].steps.length;
+      if (idx >= n - 1) { stopPlay(); return; }
+      go(idx + 1);
+    }, 2200);
+  }
+
+  function setScenario(i) {
+    stopPlay();
+    cur = i;
+    idx = 0;
+    render();
+  }
+
+  var presetBtns = document.querySelectorAll("#presets .preset");
+  for (var p = 0; p < presetBtns.length; p++) {
+    presetBtns[p].addEventListener("click", function () {
+      setScenario(Number(this.getAttribute("data-sc")));
+    });
+  }
+
+  $("chips").addEventListener("click", function (ev) {
+    var t = ev.target;
+    if (t && t.getAttribute && t.getAttribute("data-idx") !== null) {
+      stopPlay();
+      go(Number(t.getAttribute("data-idx")));
+    }
+  });
+
+  $("btn-prev").addEventListener("click", function () { stopPlay(); go(idx - 1); });
+  $("btn-next").addEventListener("click", function () { stopPlay(); go(idx + 1); });
+  $("btn-play").addEventListener("click", play);
+  $("btn-reset").addEventListener("click", function () { stopPlay(); go(0); });
+
+  render();
+})();
+</script>
+</body>
+</html>
