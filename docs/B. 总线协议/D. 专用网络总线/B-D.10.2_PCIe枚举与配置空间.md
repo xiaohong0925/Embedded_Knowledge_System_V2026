@@ -25,7 +25,9 @@
 ## <span class="blue"> 先看懂定位坐标：Domain:BDF 分别指什么
 
 链路进入 L0，只说明 RC 与 Endpoint 的物理差分线可以收发数据包。<BR>
-系统刚启动时并不知道链路上挂的是网卡、显卡还是 NVMe SSD。枚举器需要一套统一坐标，挨个敲门询问“你是谁、是桥还是普通设备、需要多大内存窗口”。这套询问入口就是每个 Function 的**配置空间（Configuration Space）**，而敲门使用的坐标就是 **Domain:BDF**。
+系统刚启动时并不知道链路上挂的是网卡、显卡还是 NVMe SSD。
+
+枚举器需要一套统一坐标，挨个敲门询问“你是谁、是桥还是普通设备、需要多大内存窗口”。这套询问入口就是每个 Function 的**配置空间（Configuration Space）**，而敲门使用的坐标就是 **Domain:BDF**。
 
 > Function（功能）：PCIe 设备中拥有独立配置空间、独立 BDF 坐标和独立驱动绑定关系的最小逻辑单元。一块单功能 NVMe SSD 只有 Function 0；多功能设备则可以在同一物理芯片里打包多个独立 Function（例如 `.0` 是网卡、`.1` 是声卡）。
 
