@@ -32,3 +32,4 @@ tmp_skills/*
 .mktmp/
 .qoder-credits/
 .review/
+**/.tags

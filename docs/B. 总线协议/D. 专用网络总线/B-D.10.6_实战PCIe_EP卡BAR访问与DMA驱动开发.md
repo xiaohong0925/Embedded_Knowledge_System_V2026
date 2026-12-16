@@ -509,4 +509,3 @@ lspci -nn -d 1234:11e8 -vv | head -n 6
 
     QEMU `edu` 虚拟设备在默认配置下把内部 `dma_mask` 设为 28 位（`0x0FFFFFFF`，最大仅能寻址低 256 MB 物理内存）。若驱动向内核声明设备支持 64 位寻址，内核分配的流式缓冲区物理地址一旦落在 256 MB 以上，写入 `edu` 的 `0x80`/`0x88` 寄存器后就会超出虚拟设备寻址范围而失败。适配 `edu` 时必须在驱动中调用 `dma_set_mask_and_coherent(&pdev->dev, DMA_BIT_MASK(28))`，或在启动 QEMU 时通过 `-device edu,dma_mask=0xffffffff` 放宽该限制。
 
-继续阅读：[B-D.11.1 CAN FD 物理层与帧格式](B-D.11.1_CAN%20FD物理层与帧格式.md)

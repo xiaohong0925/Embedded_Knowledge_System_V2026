@@ -11,7 +11,7 @@ description: 在《嵌入式 Linux 知识体系 V2026》项目中规划、新写
 
 1. 并行读取 `agent.md`、`plan.md`、目标正文及直接前后文，检查 `git status --short` 保留他人修改。
 2. 按 `agent.md` §2 最多追加一类领域资料，且只读当前篇目对应条目。
-3. 内核源码（`help-docs/kernel-src-v6.6/`）和长设计归档先 `grep` 定位，只读取必要切片，严禁全文通读。
+3. 内核与 SDK 源码定位优先用 `python tools/kfind.py [-s v6.6|v6.18|rk6.1|rkuboot] <符号名> [--show 40]` 毫秒级直达文件路径与行号（`-s v6.6` 为项目默认缓存，`-s v6.18` 为本地完整 Linux 6.18.68，`-s rk6.1` 为 RK3576 SDK kernel-6.1，`-s rkuboot` 为 RK3576 U-Boot；查 RK3576 定制项先看 `D:\HongWork\MySelf\MyKnowledge\rk3576_sdk\代码索引-AI速查.md`），再用 `read` 配合 `offset/limit` 只读必要切片；长设计归档先 `grep` 定位，严禁全文通读。
 4. 若 `reviews/sections/<节号>.json` 已存在，仅作证据恢复；T0/T1 日常任务不刷新、不运行 `check_review.py`。
 5. 按 `agent.md` §13 判定 T0～T4 影响面，选择对应验收范围。
 
