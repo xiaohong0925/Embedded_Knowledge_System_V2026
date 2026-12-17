@@ -110,7 +110,7 @@ def check_markdown(md_path: pathlib.Path) -> int:
         if 'target="_blank"' not in attr:
             warnings.append(f"External link missing target=\"_blank\": {m.group(1)}")
 
-    # 4. Check plan.md & agent.md §5 style rules
+    # 4. Check plan.md & agent.md §5/§14 style rules
     em_dash = prose_text.count("——")
     if em_dash:
         warnings.append(f"Em-dash '——' count = {em_dash} (plan.md R23: prefer colon/comma/parens)")
@@ -118,6 +118,46 @@ def check_markdown(md_path: pathlib.Path) -> int:
     lower_br = len(re.findall(r"<br\s*/?>", prose_text))
     if lower_br:
         errors.append(f"Lowercase <br> count = {lower_br} (plan.md R14: must use uppercase <BR>)")
+
+    # Check raw HTML <a data-code-viewer> (must use Markdown + attr_list per agent.md §14)
+    raw_code_links = re.findall(r"<a\b[^>]*data-code-viewer=", prose_text)
+    if raw_code_links:
+        errors.append(
+            f"Raw HTML <a data-code-viewer> count = {len(raw_code_links)} "
+            f"(agent.md §14: must use Markdown link + attr_list to avoid slug 404)"
+        )
+
+    # Check legacy $...$ / $$...$$ math delimiters outside inline code (plan.md R31)
+    prose_no_inline_code = re.sub(r"`[^`\n]+`", "", prose_text)
+    block_dollar_math = re.findall(r"\$\$[\s\S]+?\$\$", prose_no_inline_code)
+    inline_dollar_math = re.findall(
+        r"(?<!\$)\$(?!\$)(?=[^$\n]*[\\^_=×+\-*/])([^$\n]+?)(?<!\$)\$(?!\$)",
+        prose_no_inline_code,
+    )
+    if block_dollar_math or inline_dollar_math:
+        errors.append(
+            f"Legacy $ math delimiters detected (block={len(block_dollar_math)}, "
+            f"inline={len(inline_dollar_math)}) — plan.md R31 requires \\(...\\) / \\[...\\]"
+        )
+
+    # Check "wall of text" paragraphs (>220 chars single-line prose without <BR>, plan.md R24)
+    wall_paras = []
+    for idx, line in prose_lines:
+        s = line.strip()
+        if not s:
+            continue
+        if s.startswith(("#", ">", "|", "-", "*", "!", "<", "```", "???", "<!--")) or re.match(r"^\d+\.\s", s):
+            continue
+        if "<BR>" in s or "<br>" in s:
+            continue
+        # Ignore markdown links/attr_list URLs when estimating visible reading length
+        visible = re.sub(r"\[([^\]]+)\]\([^)]+\)(\{[^}]*\})?", r"\1", s)
+        if len(visible) > 220:
+            wall_paras.append((idx, len(visible), visible[:28]))
+    if wall_paras:
+        warnings.append(
+            f"Long single-line paragraphs (>220 chars, plan.md R24呼吸感拆段): {wall_paras[:5]}"
+        )
 
     if bash_dollar_lines:
         errors.append(f"Shell code block has leading '$ ' at lines {bash_dollar_lines} (plan.md R6)")

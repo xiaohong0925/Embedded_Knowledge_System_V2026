@@ -234,7 +234,7 @@
 
 ## 14. 配套源码弹窗与站外链接
 
-- 仓库内已发布源码统一复用项目弹窗（`docs/javascripts/code-viewer.js`），链接带 `data-code-viewer="true" data-code-title="..." data-code-path="..."`，需定位行号时加 `data-code-lines="..."`（真实核验行号，禁伪造本机占位路径）。
+- 仓库内已发布源码统一复用项目弹窗（`docs/javascripts/code-viewer.js`），**一律用 Markdown + `attr_list` 写法**：`` [`显示名`](相对路径){: data-code-viewer="true" data-code-title="..." data-code-path="..." data-code-lines="起-止"} ``（真实核验行号，禁伪造本机占位路径）。**禁止写裸 HTML `<a href="..." data-code-viewer="true">`**（裸 `href` 不经 MkDocs slug 重写，弹窗会 404）。
 - 站外规范、原厂手册、图片来源与许可链接统一加 `{: target="_blank" rel="noopener noreferrer"}`；站内正文与前后页链接保持当前页打开。
 
 ## 15. 正文内嵌 HTML 与 md_in_html 硬规则

@@ -49,13 +49,13 @@ PCI 主桥域 (Domain 0000)
 
 把 `0000:62:00.0` 拆开，四段数字的职责与位宽分别是：
 
-1. **Domain（PCI 域，16 位或软件扩展，本例为 `0000`）**：区分不同的 PCI 主桥（Host Bridge）。<br>
+1. **Domain（PCI 域，16 位或软件扩展，本例为 `0000`）**：区分不同的 PCI 主桥（Host Bridge）。<BR>
    普通单路嵌入式 SoC 往往只有一个主桥，Domain 恒为 `0000`；多路服务器或带多个独立 PCIe 控制器域的 SoC 会出现 `0000`、`0001` 等多个 Domain。每个 Domain 内部都从自己的根总线开始独立编排 BDF。
-2. **Bus（总线号，8 位，范围 `0～255`，本例为 `0x62`）**：标识桥与桥、或桥与设备之间的那一层逻辑连接。<br>
+2. **Bus（总线号，8 位，范围 `0～255`，本例为 `0x62`）**：标识桥与桥、或桥与设备之间的那一层逻辑连接。<BR>
    每个 Domain 最多容纳 \(2^8 = 256\) 条 Bus。本例中 RC 内部根总线编号为 `0x60`，跨过 Root Port `60:01.2` 这座桥之后，桥下游的那段链路被分配为 `0x62` 号总线。
-3. **Device（设备号，5 位，范围 `0～31`，本例为 `0x00`）**：标识同一条 Bus 上的第几个物理设备槽位，最多 \(2^5 = 32\) 个。<br>
+3. **Device（设备号，5 位，范围 `0～31`，本例为 `0x00`）**：标识同一条 Bus 上的第几个物理设备槽位，最多 \(2^5 = 32\) 个。<BR>
    **为什么留了 32 个位置，而 PCIe Endpoint 的 Device 号却几乎都是 `00`？** 因为传统并行 PCI 一条共享总线上可以并联插多块卡，需要用 Device 号区分插槽；到了 PCIe 时代，一条下游 Link 是点对点连接，链路对端通常只连一个设备，所以 `62:00.0` 的 Device 号就是 `00`。只有在 RC 内部根总线（如 `0000:60`）上同时集成了多个 Root Port 或内建外设时，才会看到 `01`、`02` 等不同的 Device 号。
-4. **Function（功能号，3 位，范围 `0～7`，本例为 `0`）**：标识同一个 Device 内部的第几个功能单元，最多 \(2^3 = 8\) 个。<br>
+4. **Function（功能号，3 位，范围 `0～7`，本例为 `0`）**：标识同一个 Device 内部的第几个功能单元，最多 \(2^3 = 8\) 个。<BR>
    本例的 NVMe SSD 是单功能设备，只使用 Function `0`；而 Root Port `60:01.2` 则是同一个芯片设备里的第 2 号端口功能。
 
 ```text
@@ -68,7 +68,7 @@ Function    3 位：该设备内的功能号（0～7，最多 8 个 Function）
 下图给出一个包含 Root Complex、多级 Virtual P2P 桥（Root Port 与 Switch 端口）以及多功能 Endpoint 的通用 BDF 拓扑示例。
 > 读图时重点观察两个规律：
 > 
-> 第一，每经过一座 **Virtual P2P（虚拟 PCI-to-PCI 桥）**，下游就会产生一个新的 `Bus` 号（如从 `Bus 0` 引出 `Bus 1`，经过 Switch 内部桥又引出 `Bus 2`、`Bus 3`、`Bus 4`）；<br>
+> 第一，每经过一座 **Virtual P2P（虚拟 PCI-to-PCI 桥）**，下游就会产生一个新的 `Bus` 号（如从 `Bus 0` 引出 `Bus 1`，经过 Switch 内部桥又引出 `Bus 2`、`Bus 3`、`Bus 4`）；<BR>
 > 第二，挂在最底部点对点链路上的所有 Endpoint，其设备号均为 **`Dev 0`**，而同一个 `Dev 0` 内部可以包含 `Function 0` 和 `Function 1`。
 
 ![PCIe 多级桥（Virtual P2P）下的 Bus 递增与 Endpoint Dev 0 / Function 0~1 关系](images/10.1-bdf.png)
@@ -102,7 +102,7 @@ CPU 指令集里只有普通的内存读写（MMIO）和老式 I/O 端口指令�
 
 ### 算清 256 MB 空间账本：位移公式是怎么来的
 
-Linux v6.6 的 `include/uapi/linux/pci_regs.h` 将 PCIe 扩展配置空间大小定义为 `PCI_CFG_SPACE_EXP_SIZE 4096`。<br>
+Linux v6.6 的 `include/uapi/linux/pci_regs.h` 将 PCIe 扩展配置空间大小定义为 `PCI_CFG_SPACE_EXP_SIZE 4096`。<BR>
 只要从 1 个 Function 的 4 KB 出发向上乘，整个 ECAM 窗口的空间账本和二进制位段就一目了然：
 
 - **1 个 Function 的配置空间 ＝ 4 KB（\(2^{12}\) 字节）**：需要 **12 位（bits `[11:0]`）** 来寻址该 Function 内部 `0x000～0xfff` 的寄存器偏移；
@@ -119,8 +119,8 @@ ECAM 访问地址 = ECAM_Base + (Bus << 20) | (Device << 15) | (Function << 12) 
 公式里的 `ECAM_Base` 是这段 256 MB 窗口在 CPU 物理地址空间中的起始基址。<BR>
 它由硬件平台决定，固件在启动时通过 ACPI 的 `MCFG` 表或设备树主控节点的 `reg`／`ranges` 属性交给操作系统；多 Domain 系统中，不同 Domain 拥有各自独立的 `ECAM_Base`。
 
-现在把主实例代入上式：<br>
-读取 NVMe `0000:62:00.0` 配置空间开头（偏移 `0x00`）的 Vendor ID／Device ID，<br>
+现在把主实例代入上式：<BR>
+读取 NVMe `0000:62:00.0` 配置空间开头（偏移 `0x00`）的 Vendor ID／Device ID，<BR>
 其中 `Bus = 0x62`、`Device = 0`、`Function = 0`、`偏移 = 0x00`：
 
 ```text
@@ -135,7 +135,7 @@ ECAM 窗口内偏移   = 0x06200000
 
 ### 一次配置读怎样从内存地址变成线上 TLP 往返
 
-下图上半部分展示刚算出的 28 位 ECAM 位段账本与 `0x06200000` 实例代入；<br>
+下图上半部分展示刚算出的 28 位 ECAM 位段账本与 `0x06200000` 实例代入；<BR>
 下半部分按“① CPU 发起 MMIO 读 → ② 主桥与 RC 转成配置请求 TLP → ③ 目标 Function 返回 Completion”展示完整往返。
 
 ![ECAM 将 256 MB 物理内存窗口映射为 4 KB 配置空间，并完成一次 Vendor ID／Device ID 读取](svg/10.2-pcie-ecam-mapping.svg)

@@ -34,7 +34,7 @@
 
 ## <span class="blue"> 驱动接管的边界：PCI Core 交接了什么
 
-在写第一行驱动代码之前，先厘清硬件从上电到 `probe()` 被调用之间，内核里三个角色各自完成了哪一段工作。<br>
+在写第一行驱动代码之前，先厘清硬件从上电到 `probe()` 被调用之间，内核里三个角色各自完成了哪一段工作。<BR>
 很多驱动调试之所以原地打转，正是因为把主控驱动或枚举阶段的问题当成了设备驱动的故障。
 
 1. **主控驱动（SoC 原厂提供，如 `pcie-dw-rockchip.c`）**：<BR>
@@ -50,9 +50,9 @@
 
 与 platform 驱动依靠设备树 `compatible` 字符串不同，PCIe 硬件在配置空间偏移 `0x00～0x0b` 自带身份铭牌，PCI Core 据此完成匹配（匹配逻辑位于 `drivers/pci/pci-driver.c` 的 `pci_match_id()`）：
 
-- **精确匹配**：使用 `PCI_DEVICE(vendor, device)` 匹配配置空间 `0x00`（Vendor ID）与 `0x02`（Device ID）。<br>
+- **精确匹配**：使用 `PCI_DEVICE(vendor, device)` 匹配配置空间 `0x00`（Vendor ID）与 `0x02`（Device ID）。<BR>
   例如匹配本例教学设备 `0x1234:0x5678`。
-- **类别通配**：使用 `PCI_DEVICE_CLASS(dev_class, mask)` 匹配偏移 `0x08` 处的 24 位 Class Code。<br>
+- **类别通配**：使用 `PCI_DEVICE_CLASS(dev_class, mask)` 匹配偏移 `0x08` 处的 24 位 Class Code。<BR>
   例如 Linux v6.6 原生 NVMe 驱动 [`nvme_id_table`](code/B-D.10.1/kernel-v6.6/drivers/nvme/host/pci.c){: data-code-viewer="true" data-code-title="pci.c · nvme_id_table" data-code-path="Linux v6.6 · drivers/nvme/host/pci.c" data-code-lines="3480-3488"} 直接用 `PCI_DEVICE_CLASS(PCI_CLASS_STORAGE_EXPRESS, 0xffffff)`（即 `0x010802`）通吃所有遵循 NVMe 标准的各家 SSD，而无需为每个厂商新料号改代码。
 
 驱动源码末尾的 `MODULE_DEVICE_TABLE(pci, ...)` 宏会把这张 ID 表编译进 `.ko` 模块的元数据节；设备枚举后内核通过 uevent 广播 `MODALIAS=pci:v00001234d00005678...`，用户态 `udev` 据此自动调用 `modprobe` 加载模块并触发 `probe()`。
@@ -63,7 +63,7 @@
 
 ## <span class="blue"> 驱动注册与 probe()：按硬件依赖顺序激活设备
 
-`probe()` 里常见的七八个内核调用不是风格习惯，而是由 PCIe 硬件电路状态机决定的严格先后依赖。<br>
+`probe()` 里常见的七八个内核调用不是风格习惯，而是由 PCIe 硬件电路状态机决定的严格先后依赖。<BR>
 在看结构体和代码之前，先按时间线推演硬件侧到底发生了什么：
 
 1. **打开地址解码器（Enable Device）**：<BR>
@@ -253,14 +253,14 @@ module_pci_driver(demo_driver);
 
 > SWIOTLB（Software I/O Translation Lookaside Buffer，软件 I/O 缓冲池）：当设备 DMA 掩码小于目标内存的物理地址且平台没有 IOMMU 帮忙重映射时，Linux DMA 子系统自动从低 4 GB 物理内存中预留的一块中转缓冲（Bounce Buffer）。
 
-一旦驱动把掩码设为 32 位，对落在 4 GB 以上物理页发起 `dma_map_single()` 时，内核会自动触发 SWIOTLB：发送前先用 CPU 把数据拷贝进低 4 GB 的中转池，再把中转池地址交给设备；接收后再拷贝回原缓冲区。它保住了正确性，但每次传输都多出一次 CPU 内存拷贝，高吞吐下性能会腰斩。<br>
+一旦驱动把掩码设为 32 位，对落在 4 GB 以上物理页发起 `dma_map_single()` 时，内核会自动触发 SWIOTLB：发送前先用 CPU 把数据拷贝进低 4 GB 的中转池，再把中转池地址交给设备；接收后再拷贝回原缓冲区。它保住了正确性，但每次传输都多出一次 CPU 内存拷贝，高吞吐下性能会腰斩。<BR>
 因此所有现代 PCIe 设备（包括本例 Gen4 NVMe）都应优先申报 64 位 DMA 掩码。
 
 ---
 
 ## <span class="blue"> DMA 与缓存一致性：从 64 B Cache Line 推导出整套 API
 
-绝大多数嵌入式 PCIe 驱动 bug 都出在 DMA 数据偶发错乱上。<br>
+绝大多数嵌入式 PCIe 驱动 bug 都出在 DMA 数据偶发错乱上。<BR>
 要做到永远不写错，不要背 API 口诀，而是从硬件里最基本的存储单元 **64 字节 Cache Line** 推演一遍。
 
 ### 物理根因：CPU 的写回缓存与非一致 DMA
@@ -270,18 +270,18 @@ module_pci_driver(demo_driver);
 - CPU 修改 4 KB 缓冲区里的数据时，新值先写进 L1/L2 Cache，对应 Cache Line 被硬件标上 **Dirty（脏）** 位，**并不会立刻写回 DRAM**；
 - 与此同时，PCIe Endpoint（本例 NVMe `0000:62:00.0`）的 DMA 引擎绕过 CPU，直接通过总线访问 DRAM 物理内存。
 
-> 缓存一致性（Cache Coherence）：<br>
+> 缓存一致性（Cache Coherence）：<BR>
 > 多主设备（CPU 核与 DMA 引擎）观察同一块物理内存时，都能读到最新写入值的硬件或软件保证机制。
 <!-- -->
 > 硬件监听（Hardware Snooping）：x86 架构及部分带 CCI/CMN 一致性互连的高端 ARM 服务器提供的总线硬件电路。当 PCIe DMA 读写 DRAM 时，互连总线自动探测 CPU Cache，若命中 Dirty 行则强制先吐出最新数据，软件无需手动刷 Cache。
 
-在绝大多数嵌入式 ARM64 SoC（如常见的工控与边缘计算芯片）上，为了节省芯片面积与功耗，PCIe 控制器接入的是**非一致总线端口**，没有硬件监听。<br>
+在绝大多数嵌入式 ARM64 SoC（如常见的工控与边缘计算芯片）上，为了节省芯片面积与功耗，PCIe 控制器接入的是**非一致总线端口**，没有硬件监听。<BR>
 于是就会出现双向撕裂：
 
 - **发送撕裂**：CPU 刚把 4 KB 数据写进 Cache（Dirty），尚未回写 DRAM，就敲门铃让 NVMe 来读。NVMe 从 DRAM 读走的仍是旧数据。
 - **接收撕裂**：NVMe 把新读到的 4 KB 数据通过 DMA 写进了 DRAM，随后发 MSI-X 唤醒 CPU。如果 CPU Cache 里恰好留着这块地址的旧副本（Clean），CPU 读操作直接命中 Cache，压根没去 DRAM 取新数据。
 
-这就是“同一份驱动代码在 x86 PC 上跑得稳如泰山，一交叉编译搬到 ARM64 开发板就偶发数据错乱”的物理根源。<br>
+这就是“同一份驱动代码在 x86 PC 上跑得稳如泰山，一交叉编译搬到 ARM64 开发板就偶发数据错乱”的物理根源。<BR>
 因为依赖 Cache 替换时机，这种故障与系统负载强相关，几乎无法稳定复现。
 
 
@@ -349,7 +349,7 @@ dma_sync_single_for_device(&pdev->dev, dma, 4096, DMA_FROM_DEVICE);
 dma_unmap_single(&pdev->dev, dma, 4096, DMA_FROM_DEVICE);
 ```
 
-> 💡 方向参数 `DMA_TO_DEVICE` 与 `DMA_FROM_DEVICE` 直接决定内核发射哪条底层 Cache 维护指令。<br>
+> 💡 方向参数 `DMA_TO_DEVICE` 与 `DMA_FROM_DEVICE` 直接决定内核发射哪条底层 Cache 维护指令。<BR>
 > 如果把接收路径误写成 `DMA_TO_DEVICE`，`dma_unmap_single()` 阶段不会执行 Cache Invalidate，CPU 就会静默读到旧副本；若把发送路径误写成 `DMA_FROM_DEVICE`，`dma_map_single()` 可能直接作废 Dirty 行而不刷回 DRAM，把 CPU 刚拼好的数据彻底丢弃。
 
 ### 交互沙盘：步进观察 Cache Line、DRAM 与设备视角
@@ -370,7 +370,7 @@ dma_unmap_single(&pdev->dev, dma, 4096, DMA_FROM_DEVICE);
 
 > Scatter-Gather（分散-收集，SG）：由软件把多段物理不连续的缓冲地址与长度组织成列表（`struct scatterlist`），一次性交给支持 SG 链表的设备 DMA 引擎，由硬件按表逐段直接搬运，实现零拷贝。
 
-内核用 `dma_map_sg()`（或在 v6.6 现代块驱动里用封装后的 `dma_map_sgtable()`，见真实 NVMe 驱动 [`nvme_map_data()`](code/B-D.10.1/kernel-v6.6/drivers/nvme/host/pci.c){: data-code-viewer="true" data-code-title="pci.c · nvme_map_data()" data-code-path="Linux v6.6 · drivers/nvme/host/pci.c" data-code-lines="790-810"}）批量映射整张表并统一执行 Cache 维护。<br>
+内核用 `dma_map_sg()`（或在 v6.6 现代块驱动里用封装后的 `dma_map_sgtable()`，见真实 NVMe 驱动 [`nvme_map_data()`](code/B-D.10.1/kernel-v6.6/drivers/nvme/host/pci.c){: data-code-viewer="true" data-code-title="pci.c · nvme_map_data()" data-code-path="Linux v6.6 · drivers/nvme/host/pci.c" data-code-lines="790-810"}）批量映射整张表并统一执行 Cache 维护。<BR>
 写裸 `dma_map_sg()` 时必须盯紧一个高频陷阱：**返回值 `mapped_nents` 与原始段数 `orig_nents` 可能不等**：
 
 ```c
@@ -402,10 +402,10 @@ IOMMU 可以把 4 个物理上东一块西一块的 4 KB 页，在 IOVA 空间�
 
 在 10.2 中我们已经算过一笔容量账：MSI-X 最多支持 2048 个向量，每项 16 字节共 32 KB，4 KB 的 PCIe 配置空间装不下，因此向量表必须放进 BAR 内存窗口里（本例位于 `BAR0+0x2000`）。到这里，把它和驱动里的两行代码接上：
 
-1. **驱动调用 `pci_alloc_irq_vectors(pdev, 1, 4, PCI_IRQ_MSIX | PCI_IRQ_MSI | PCI_IRQ_LEGACY)`**（位于 `drivers/pci/msi/api.c`）：<br>
+1. **驱动调用 `pci_alloc_irq_vectors(pdev, 1, 4, PCI_IRQ_MSIX | PCI_IRQ_MSI | PCI_IRQ_LEGACY)`**（位于 `drivers/pci/msi/api.c`）：<BR>
    内核先读取配置空间 `[50] MSI-X` Capability 确认设备支持 4 个向量且表位于 `BAR0+0x2000`，向 ARM64 GIC ITS（或 x86 APIC）申请 4 个互不冲突的 Linux IRQ 号，随后由内核把每个向量对应的**中断控制器门铃物理地址（Message Address）**和**向量编号（Message Data）**直接写入 `BAR0+0x2000` 的表项中，最后置位 MSI-X Enable。
-2. **设备触发中断的物理本质**：<br>
-   当 NVMe 完成一次 4 KB DMA 写入后，它并不是去拉低某根实体中断引脚，而是查阅 `BAR0+0x2000` 里的第 `i` 项，向那个 Message Address 发出一条 **4 字节 Posted Memory Write TLP**（载荷为 Message Data）。<br>
+2. **设备触发中断的物理本质**：<BR>
+   当 NVMe 完成一次 4 KB DMA 写入后，它并不是去拉低某根实体中断引脚，而是查阅 `BAR0+0x2000` 里的第 `i` 项，向那个 Message Address 发出一条 **4 字节 Posted Memory Write TLP**（载荷为 Message Data）。<BR>
    因为 PCIe 事务排序保证同一虚拟通道上的 Posted Write 严格保序，这条中断 TLP 到达中断控制器时，它前面发出的 4 KB DMA 写数据 TLP 必然已经落入主存，从物理机制上彻底消除了传统边带 INTx“中断先到、DMA 数据还在路上”的竞态。
 
 三种中断模式在驱动代码面的核心差异如下：
@@ -507,7 +507,7 @@ lspci -D -s 0000:62:00.0 -vv | grep -E "Control:|MSI-X:|Kernel driver"
         Kernel driver in use: nvme
 ```
 
-`Mem+` 与 `BusMaster+` 同时亮起，说明 `pcim_enable_device()` 和 `pci_set_master()` 已真实写进硬件 `0x04 Command` 寄存器；`DisINTx+` 与 `MSI-X: Enable+ Count=4` 说明驱动已切入 MSI-X 4 向量模式并屏蔽了传统 INTx。<br>
+`Mem+` 与 `BusMaster+` 同时亮起，说明 `pcim_enable_device()` 和 `pci_set_master()` 已真实写进硬件 `0x04 Command` 寄存器；`DisINTx+` 与 `MSI-X: Enable+ Count=4` 说明驱动已切入 MSI-X 4 向量模式并屏蔽了传统 INTx。<BR>
 注意这只是“驱动配置已生效”的证据，尚不能证明已有实际 DMA 数据搬运成功。
 
 第三步，检查内核 sysfs 里的 DMA 掩码账本（由 [`drivers/pci/pci-sysfs.c:367-374`](code/B-D.10.3/kernel-v6.6/drivers/pci/pci-sysfs.c){: data-code-viewer="true" data-code-title="pci-sysfs.c · dma_mask_bits_show()" data-code-path="Linux v6.6 · drivers/pci/pci-sysfs.c" data-code-lines="367-374"} 的 `dma_mask_bits_show()` 通过 `fls64(pdev->dma_mask)` 输出）：
