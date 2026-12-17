@@ -45,6 +45,8 @@ extra_css:
 extra_javascript:
   - javascripts/code-viewer.js
   - javascripts/reader-toc.js
+  - javascripts/mathjax-config.js
+  - javascripts/tex-chtml.js
   - https://unpkg.com/mermaid@10/dist/mermaid.min.js
 markdown_extensions:
   - tables
@@ -79,6 +81,17 @@ markdown_extensions:
   - footnotes
   - def_list
   - abbr
+  # 数学公式：generic 模式 + \( \) / \[ \] 定界符（不用 $，避免与正文中
+  # 美元金额、shell 变量混淆）；渲染由 mathjax-config.js + 本地 tex-chtml.js 完成。
+  # 注意 1：inline_syntax/block_syntax 控制"识别哪些输入定界符"，
+  #         必须关掉 dollar，否则 $...$ 仍会被当作公式。
+  # 注意 2：tex_inline_wrap/tex_block_wrap 不要显式配置——其默认值正是
+  #         \( \) / \[ \]；且 YAML 单引号不转义反斜杠，手写 '\\(' 会让
+  #         输出变成双反斜杠，MathJax 反而认不出来。
+  - pymdownx.arithmatex:
+      generic: true
+      inline_syntax: ['round']
+      block_syntax: ['square']
 
 extra:
   generator: false

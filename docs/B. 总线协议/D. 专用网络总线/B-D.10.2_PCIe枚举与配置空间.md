@@ -49,10 +49,14 @@ PCI 主桥域 (Domain 0000)
 
 把 `0000:62:00.0` 拆开，四段数字的职责与位宽分别是：
 
-1. **Domain（PCI 域，16 位或软件扩展，本例为 `0000`）**：区分不同的 PCI 主桥（Host Bridge）。普通单路嵌入式 SoC 往往只有一个主桥，Domain 恒为 `0000`；多路服务器或带多个独立 PCIe 控制器域的 SoC 会出现 `0000`、`0001` 等多个 Domain。每个 Domain 内部都从自己的根总线开始独立编排 BDF。
-2. **Bus（总线号，8 位，范围 `0～255`，本例为 `0x62`）**：标识桥与桥、或桥与设备之间的那一层逻辑连接。每个 Domain 最多容纳 $2^8 = 256$ 条 Bus。本例中 RC 内部根总线编号为 `0x60`，跨过 Root Port `60:01.2` 这座桥之后，桥下游的那段链路被分配为 `0x62` 号总线。
-3. **Device（设备号，5 位，范围 `0～31`，本例为 `0x00`）**：标识同一条 Bus 上的第几个物理设备槽位，最多 $2^5 = 32$ 个。**为什么留了 32 个位置，而 PCIe Endpoint 的 Device 号却几乎都是 `00`？** 因为传统并行 PCI 一条共享总线上可以并联插多块卡，需要用 Device 号区分插槽；到了 PCIe 时代，一条下游 Link 是点对点连接，链路对端通常只连一个设备，所以 `62:00.0` 的 Device 号就是 `00`。只有在 RC 内部根总线（如 `0000:60`）上同时集成了多个 Root Port 或内建外设时，才会看到 `01`、`02` 等不同的 Device 号。
-4. **Function（功能号，3 位，范围 `0～7`，本例为 `0`）**：标识同一个 Device 内部的第几个功能单元，最多 $2^3 = 8$ 个。本例的 NVMe SSD 是单功能设备，只使用 Function `0`；而 Root Port `60:01.2` 则是同一个芯片设备里的第 2 号端口功能。
+1. **Domain（PCI 域，16 位或软件扩展，本例为 `0000`）**：区分不同的 PCI 主桥（Host Bridge）。<br>
+   普通单路嵌入式 SoC 往往只有一个主桥，Domain 恒为 `0000`；多路服务器或带多个独立 PCIe 控制器域的 SoC 会出现 `0000`、`0001` 等多个 Domain。每个 Domain 内部都从自己的根总线开始独立编排 BDF。
+2. **Bus（总线号，8 位，范围 `0～255`，本例为 `0x62`）**：标识桥与桥、或桥与设备之间的那一层逻辑连接。<br>
+   每个 Domain 最多容纳 \(2^8 = 256\) 条 Bus。本例中 RC 内部根总线编号为 `0x60`，跨过 Root Port `60:01.2` 这座桥之后，桥下游的那段链路被分配为 `0x62` 号总线。
+3. **Device（设备号，5 位，范围 `0～31`，本例为 `0x00`）**：标识同一条 Bus 上的第几个物理设备槽位，最多 \(2^5 = 32\) 个。<br>
+   **为什么留了 32 个位置，而 PCIe Endpoint 的 Device 号却几乎都是 `00`？** 因为传统并行 PCI 一条共享总线上可以并联插多块卡，需要用 Device 号区分插槽；到了 PCIe 时代，一条下游 Link 是点对点连接，链路对端通常只连一个设备，所以 `62:00.0` 的 Device 号就是 `00`。只有在 RC 内部根总线（如 `0000:60`）上同时集成了多个 Root Port 或内建外设时，才会看到 `01`、`02` 等不同的 Device 号。
+4. **Function（功能号，3 位，范围 `0～7`，本例为 `0`）**：标识同一个 Device 内部的第几个功能单元，最多 \(2^3 = 8\) 个。<br>
+   本例的 NVMe SSD 是单功能设备，只使用 Function `0`；而 Root Port `60:01.2` 则是同一个芯片设备里的第 2 号端口功能。
 
 ```text
 Domain     16 位：区分不同 PCI 主桥域（如 0000、0001）
@@ -61,19 +65,27 @@ Device      5 位：该总线上的设备号（0～31，最多 32 个 Device）
 Function    3 位：该设备内的功能号（0～7，最多 8 个 Function）
 ```
 
-下图给出一个包含 Root Complex、多级 Virtual P2P 桥（Root Port 与 Switch 端口）以及多功能 Endpoint 的通用 BDF 拓扑示例。读图时重点观察两个规律：第一，每经过一座 **Virtual P2P（虚拟 PCI-to-PCI 桥）**，下游就会产生一个新的 `Bus` 号（如从 `Bus 0` 引出 `Bus 1`，经过 Switch 内部桥又引出 `Bus 2`、`Bus 3`、`Bus 4`）；第二，挂在最底部点对点链路上的所有 Endpoint，其设备号均为 **`Dev 0`**，而同一个 `Dev 0` 内部可以包含 `Function 0` 和 `Function 1`。
+下图给出一个包含 Root Complex、多级 Virtual P2P 桥（Root Port 与 Switch 端口）以及多功能 Endpoint 的通用 BDF 拓扑示例。
+> 读图时重点观察两个规律：
+> 
+> 第一，每经过一座 **Virtual P2P（虚拟 PCI-to-PCI 桥）**，下游就会产生一个新的 `Bus` 号（如从 `Bus 0` 引出 `Bus 1`，经过 Switch 内部桥又引出 `Bus 2`、`Bus 3`、`Bus 4`）；<br>
+> 第二，挂在最底部点对点链路上的所有 Endpoint，其设备号均为 **`Dev 0`**，而同一个 `Dev 0` 内部可以包含 `Function 0` 和 `Function 1`。
 
 ![PCIe 多级桥（Virtual P2P）下的 Bus 递增与 Endpoint Dev 0 / Function 0~1 关系](images/10.1-bdf.png)
 
 *图注：通用 PCIe 树中的 Bus、Device、Function 编号规律。图中 `Bus 0`～`Bus 10` 用于展示多级 Switch 下的深度优先编号规律，本页主实例对应其中的单级直连分支（根总线 `0x60` → Root Port `60:01.2` → 下游 `Bus 0x62` → NVMe `62:00.0`）。*
 
-> 💡 多 Domain 机器上省略 Domain 会同时命中多台设备。例如某台双主桥服务器上同时存在 `0000:e3:00.0` 和 `0001:e3:00.0` 两块 SATA 控制器，若只写 BDF（`lspci -s e3:00.0`），工具会同时匹配两者。第三页的实机记录会演示这一现象，日常命令建议始终写完整的 `Domain:Bus:Device.Function`。
+> 💡 多 Domain 机器上省略 Domain 会同时命中多台设备。
+> 
+> 例如某台双主桥服务器上同时存在 `0000:e3:00.0` 和 `0001:e3:00.0` 两块 SATA 控制器，若只写 BDF（`lspci -s e3:00.0`），工具会同时匹配两者。第三页的实机记录会演示这一现象，日常命令建议始终写完整的 `Domain:Bus:Device.Function`。
 
 ### 为什么说 BDF 是“软件坐标”而不是“MAC 地址”
 
 网卡的 MAC 地址是出厂烧录在硬件里的全球唯一身份，无论插在哪个网口都不会变；**BDF 则完全不是烧在 PCIe 芯片里的固定属性。**
 
-一块 NVMe SSD 刚上电时，并不知道自己叫 `62:00.0`。它的总线号 `0x62` 是枚举器在扫描上游桥 `60:01.2` 时动态分配出来的：如果把这块 SSD 换到另一个插槽，或者在前面多加一级 Switch，乃至主板固件调整了总线号预留范围，它的 BDF 就会变成别的数字。设备真正的硬件身份保存在配置空间开头的 **Vendor ID／Device ID** 寄存器里，必须先通过配置访问读出来。
+一块 NVMe SSD 刚上电时，并不知道自己叫 `62:00.0`。<BR>
+它的总线号 `0x62` 是枚举器在扫描上游桥 `60:01.2` 时动态分配出来的：如果把这块 SSD 换到另一个插槽，或者在前面多加一级 Switch，乃至主板固件调整了总线号预留范围，它的 BDF 就会变成别的数字。<BR>
+设备真正的硬件身份保存在配置空间开头的 **Vendor ID／Device ID** 寄存器里，必须先通过配置访问读出来。
 
 ---
 
@@ -86,24 +98,30 @@ CPU 指令集里只有普通的内存读写（MMIO）和老式 I/O 端口指令�
 
 到了 PCIe 时代，每个 Function 的配置空间扩展到了 **4 KB（4096 字节）**，同时引入了 **ECAM（Enhanced Configuration Access Mechanism，增强配置访问机制）**：主桥在 CPU 的物理地址空间里直接划出一块连续的 MMIO 窗口，把该 Domain 下所有 `Bus:Device.Function` 的 4 KB 配置空间按固定顺序平铺映射进去。软件只要按规则算出偏移地址，执行一次普通的内存读指令，主桥和 RC 就会自动把它转换成发往目标 BDF 的配置请求 TLP。
 
+![AA](svg/pcie-ecam-window.inline.svg)
+
 ### 算清 256 MB 空间账本：位移公式是怎么来的
 
-Linux v6.6 的 `include/uapi/linux/pci_regs.h` 将 PCIe 扩展配置空间大小定义为 `PCI_CFG_SPACE_EXP_SIZE 4096`。只要从 1 个 Function 的 4 KB 出发向上乘，整个 ECAM 窗口的空间账本和二进制位段就一目了然：
+Linux v6.6 的 `include/uapi/linux/pci_regs.h` 将 PCIe 扩展配置空间大小定义为 `PCI_CFG_SPACE_EXP_SIZE 4096`。<br>
+只要从 1 个 Function 的 4 KB 出发向上乘，整个 ECAM 窗口的空间账本和二进制位段就一目了然：
 
-- **1 个 Function 的配置空间 ＝ 4 KB（$2^{12}$ 字节）**：需要 **12 位（bits `[11:0]`）** 来寻址该 Function 内部 `0x000～0xfff` 的寄存器偏移；
-- **1 个 Device 最多 8 个 Function（$2^3$）**：占用 $8 \times 4\text{ KB} = \mathbf{32\text{ KB}}$，紧接着用 **3 位（bits `[14:12]`）** 存放 Function 号（相当于 `Function << 12`）；
-- **1 条 Bus 最多 32 个 Device（$2^5$）**：占用 $32 \times 32\text{ KB} = \mathbf{1\text{ MB}}$，再用 **5 位（bits `[19:15]`）** 存放 Device 号（相当于 `Device << 15`）；
-- **1 个 Domain 最多 256 条 Bus（$2^8$）**：占用 $256 \times 1\text{ MB} = \mathbf{256\text{ MB}}$，最后用 **8 位（bits `[27:20]`）** 存放 Bus 号（相当于 `Bus << 20`）。
+- **1 个 Function 的配置空间 ＝ 4 KB（\(2^{12}\) 字节）**：需要 **12 位（bits `[11:0]`）** 来寻址该 Function 内部 `0x000～0xfff` 的寄存器偏移；
+- **1 个 Device 最多 8 个 Function（\(2^3\)）**：占用 \(8 \times 4~\text{KB} = \textbf{32 KB}\)，紧接着用 **3 位（bits `[14:12]`）** 存放 Function 号（相当于 `Function << 12`）；
+- **1 条 Bus 最多 32 个 Device（\(2^5\)）**：占用 \(32 \times 32~\text{KB} = \textbf{1 MB}\)，再用 **5 位（bits `[19:15]`）** 存放 Device 号（相当于 `Device << 15`）；
+- **1 个 Domain 最多 256 条 Bus（\(2^8\)）**：占用 \(256 \times 1~\text{MB} = \textbf{256 MB}\)，最后用 **8 位（bits `[27:20]`）** 存放 Bus 号（相当于 `Bus << 20`）。
 
-把这四段拼在一起，刚好占满 28 位偏移（$2^{28} = 256\text{ MB}$）。标准 ECAM 的访问地址公式就是：
+把这四段拼在一起，刚好占满 28 位偏移（\(2^{28} = 256~\text{MB}\)）。标准 ECAM 的访问地址公式就是：
 
 ```text
 ECAM 访问地址 = ECAM_Base + (Bus << 20) | (Device << 15) | (Function << 12) | 寄存器偏移
 ```
 
-公式里的 `ECAM_Base` 是这段 256 MB 窗口在 CPU 物理地址空间中的起始基址。它由硬件平台决定，固件在启动时通过 ACPI 的 `MCFG` 表或设备树主控节点的 `reg`／`ranges` 属性交给操作系统；多 Domain 系统中，不同 Domain 拥有各自独立的 `ECAM_Base`。
+公式里的 `ECAM_Base` 是这段 256 MB 窗口在 CPU 物理地址空间中的起始基址。<BR>
+它由硬件平台决定，固件在启动时通过 ACPI 的 `MCFG` 表或设备树主控节点的 `reg`／`ranges` 属性交给操作系统；多 Domain 系统中，不同 Domain 拥有各自独立的 `ECAM_Base`。
 
-现在把主实例代入上式：读取 NVMe `0000:62:00.0` 配置空间开头（偏移 `0x00`）的 Vendor ID／Device ID，其中 `Bus = 0x62`、`Device = 0`、`Function = 0`、`偏移 = 0x00`：
+现在把主实例代入上式：<br>
+读取 NVMe `0000:62:00.0` 配置空间开头（偏移 `0x00`）的 Vendor ID／Device ID，<br>
+其中 `Bus = 0x62`、`Device = 0`、`Function = 0`、`偏移 = 0x00`：
 
 ```text
 Bus 0x62 << 20    = 0x06200000   （第 0x62 条 Bus，跳过 0x62 × 1 MB）
@@ -117,7 +135,8 @@ ECAM 窗口内偏移   = 0x06200000
 
 ### 一次配置读怎样从内存地址变成线上 TLP 往返
 
-下图上半部分展示刚算出的 28 位 ECAM 位段账本与 `0x06200000` 实例代入；下半部分按“① CPU 发起 MMIO 读 → ② 主桥与 RC 转成配置请求 TLP → ③ 目标 Function 返回 Completion”展示完整往返。
+下图上半部分展示刚算出的 28 位 ECAM 位段账本与 `0x06200000` 实例代入；<br>
+下半部分按“① CPU 发起 MMIO 读 → ② 主桥与 RC 转成配置请求 TLP → ③ 目标 Function 返回 Completion”展示完整往返。
 
 ![ECAM 将 256 MB 物理内存窗口映射为 4 KB 配置空间，并完成一次 Vendor ID／Device ID 读取](svg/10.2-pcie-ecam-mapping.svg)
 
@@ -160,13 +179,18 @@ ECAM 窗口内偏移   = 0x06200000
 
 枚举器从根总线（本例为 `Bus 0x60`）出发挨个扫描。只要扫到一个 `Header Type == 1` 的功能单元（如 Root Port `60:01.2` 或 Switch 端口），就知道遇到了一座**桥（PCI-to-PCI Bridge）**，桥的后面连接着一条新的下游总线。
 
+![AA](images/10.2Type0%20&%20Type1%20型配置请求.png)
+
 为了让配置请求能穿过一层层桥找到下游设备，每座桥的 Type 1 配置头里都有三个关键的总线号寄存器，由枚举器在递归扫描时填写：
 
 - **Primary Bus Number（上游总线号）**：这座桥自己挂在哪条总线上（本例 Root Port `60:01.2` 的 Primary 为 `0x60`）；
 - **Secondary Bus Number（直接下游总线号）**：这座桥正下方直接引出的那条总线号（本例分配为 `0x62`）；
 - **Subordinate Bus Number（最大子总线号）**：这座桥下面整个子树里编号最大的那条总线号（如果 `0x62` 下面还挂着 Switch 引出 `0x63`、`0x64`，那么 Subordinate 就是 `0x64`；本例 `0x62` 下面没有更深的桥，所以 Subordinate 最终也等于 `0x62`）。
 
-桥配置好这三个寄存器后，硬件就能自动决定怎么转发配置请求 TLP。PCIe 的配置请求分为 **Type 0** 和 **Type 1** 两种事务类型（注意：这里的 Type 0／1 指线上**配置请求 TLP 的路由类型**，下一页讲的 Type 0／1 Header 指**配置空间前 64 字节的寄存器排版**，切勿混为一谈）：
+桥配置好这三个寄存器后，硬件就能自动决定怎么转发配置请求 TLP。<BR>
+PCIe 的配置请求分为 **Type 0** 和 **Type 1** 两种事务类型
+
+> （注意：这里的 Type 0／1 指线上**配置请求 TLP 的路由类型**，下一页讲的 Type 0／1 Header 指**配置空间前 64 字节的寄存器排版**，切勿混为一谈）：
 
 | 桥收到的配置请求与目标 Bus 判断 | 桥的硬件转发动作 | 直观含义 |
 |---|---|---|
@@ -179,7 +203,9 @@ ECAM 窗口内偏移   = 0x06200000
 
 ### 沿主实例走完 6 步深度优先扫描
 
-下面通过交互沙盘与文字步骤，把 ECAM 读取、桥总线号配置、Type 1→Type 0 转换和 Linux 三个时点合在一起。点击“下一步”可以逐拍观察桥的 `Primary／Secondary／Subordinate` 变化、空槽位返回 `0xFFFFFFFF`，以及 `match_driver` 为何在最后一步才变为 `true`；切换到第二个标签页还可以实时修改 `Bus／Device／Function／Offset`，观察 256 MB ECAM 地址的 28 位二进制拼接。
+下面通过交互沙盘与文字步骤，把 ECAM 读取、桥总线号配置、Type 1→Type 0 转换和 Linux 三个时点合在一起。
+
+> 点击“下一步”可以逐拍观察桥的 `Primary／Secondary／Subordinate` 变化、空槽位返回 `0xFFFFFFFF`，以及 `match_driver` 为何在最后一步才变为 `true`；切换到第二个标签页还可以实时修改 `Bus／Device／Function／Offset`，观察 256 MB ECAM 地址的 28 位二进制拼接。
 
 <div class="interactive-demo">
   <iframe
@@ -274,7 +300,7 @@ Linux v6.6 的通用主控探测入口是 `pci_host_probe()`，核心扫描逻�
 ### 本节自查
 
 ??? details "Q1. 为什么 ECAM 地址公式里 `Bus` 要左移 20 位、`Device` 左移 15 位、`Function` 左移 12 位？"
-    这完全由每个层级的配置空间容量决定：1 个 Function 的 PCIe 配置空间占 4 KB（$2^{12}$ 字节，低 12 位 `[11:0]` 为寄存器偏移），因此 `Function` 从第 12 位开始（`<< 12`）；1 个 Device 最多含 8 个 Function（$2^3 \times 2^{12} = 2^{15} = 32\text{ KB}$），因此 `Device` 从第 15 位开始（`<< 15`）；1 条 Bus 最多含 32 个 Device（$2^5 \times 2^{15} = 2^{20} = 1\text{ MB}$），因此 `Bus` 从第 20 位开始（`<< 20`），每加 1 条 Bus 地址刚好跨过 1 MB。
+    这完全由每个层级的配置空间容量决定：1 个 Function 的 PCIe 配置空间占 4 KB（\(2^{12}\) 字节，低 12 位 `[11:0]` 为寄存器偏移），因此 `Function` 从第 12 位开始（`<< 12`）；1 个 Device 最多含 8 个 Function（\(2^3 \times 2^{12} = 2^{15} = 32~\text{KB}\)），因此 `Device` 从第 15 位开始（`<< 15`）；1 条 Bus 最多含 32 个 Device（\(2^5 \times 2^{15} = 2^{20} = 1~\text{MB}\)），因此 `Bus` 从第 20 位开始（`<< 20`），每加 1 条 Bus 地址刚好跨过 1 MB。
 
 ??? details "Q2. Root Port 收到一笔目标 Bus 落在 `(Secondary, Subordinate]` 区间内（大于 Secondary 且不超过 Subordinate）的 Type 1 配置读请求时，会怎样处理？"
     它会保持 **Type 1** 请求格式不变，继续向下游转发，交给更深一层的桥（如 Switch 端口）去判断。只有当 `目标 Bus == Secondary`（目标设备直接挂在该桥正下方的总线上）时，桥才会在下游链路上把它转换成 **Type 0** 配置请求。若目标 Bus 不在 `[Secondary, Subordinate]` 范围内，该桥不向此下游转发。

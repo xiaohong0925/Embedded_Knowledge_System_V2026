@@ -1,7 +1,7 @@
 # agent.md — AI 工作规范手册
 
 > 用途：本文件与 `plan.md` 是项目唯一规则真源。本文件管流程、内容深度、事实核验、视觉/交互配方与验收；`plan.md` 管行内/段落/标题/代码风格（R1–R29）。
-> 最近更新：2026-12-10（精简去重 40%；固化第一性直觉正反例、6 色语义 SVG 与交互沙盘硬配方、低轮次施工纪律与分层模型协作）
+> 最近更新：2026-12-17（新增 §15 正文内嵌 HTML 与 md_in_html 硬规则：markdown="1" 链路完整性、顶格缩进、列表类名挂法、跨页链接一律 markdown 语法）
 
 ---
 
@@ -236,3 +236,13 @@
 
 - 仓库内已发布源码统一复用项目弹窗（`docs/javascripts/code-viewer.js`），链接带 `data-code-viewer="true" data-code-title="..." data-code-path="..."`，需定位行号时加 `data-code-lines="..."`（真实核验行号，禁伪造本机占位路径）。
 - 站外规范、原厂手册、图片来源与许可链接统一加 `{: target="_blank" rel="noopener noreferrer"}`；站内正文与前后页链接保持当前页打开。
+
+## 15. 正文内嵌 HTML 与 md_in_html 硬规则
+
+在 Markdown 中写裸 HTML（tab 面板、交互沙盘、定制容器）时，`markdown="1"` 的链路必须完整，否则内容原样输出、公式/链接/列表不渲染。规则来自 python-markdown `md_in_html` 源码行为，已实测：
+
+1. **状态继承（最常见坑）**：markdown 容器内任何**无 `markdown` 属性的块级标签**（`section`/`div`/`ol` 等）状态为 `off`，其**全部后代**被强制继承 `off`——后代自己写了 `markdown="1"` 也无效（属性会被剥离但内容不解析）。**链路上每个块级祖先都必须带 `markdown="1"`**，直到包含待解析内容的最近一层。
+2. **缩进必须顶格**：嵌套在 `markdown="1"` 容器内的标签若缩进 ≥4 空格，会被当成代码块或普通文本，不再被识别（`如何阅读本书.md` 的 5 个路线面板因此静默失效）。容器内 HTML 一律顶格书写。
+3. **列表类名挂法**：要让 `<ol>/<ul>` 带 class，用 `<ol markdown="1" class="route-list">` 包裹 markdown 列表项；`{:.route-list}` 只会挂到最后一个 `<li>` 上，不可用。
+4. **跨页链接一律写 markdown 语法**：`[第 1 章](../01-系统启动与运行/第1章…/README.md)`（空格用 `%20`），由 mkdocs 按 slug 表重写。禁止写死 `<a href="../../01-boot-and-run/ch01-board/">`——裸 HTML 的 href 原样透传，slug 表一变就 404。
+5. **验收**：改完跑 `mkdocs build --strict`，再 grep 产物中 `markdown="`、`[第` 等字面残留应为 0；交互结构（页签、面板、滑块）逐项核对 DOM 完好。

@@ -33,3 +33,4 @@ tmp_skills/*
 .qoder-credits/
 .review/
 **/.tags
+.venv*

@@ -89,8 +89,8 @@
 
 完整可编译驱动与构建脚本已落盘在配套代码目录，先看驱动全路骨架，再逐段放大关键实现：
 
-- 完整源码：<a href="code/B-D.10.6/ep_card_demo.c" data-code-viewer="true" data-code-title="ep_card_demo.c · 完整 PCIe EP 卡驱动" data-code-path="code/B-D.10.6/ep_card_demo.c" data-code-lines="1-276">`code/B-D.10.6/ep_card_demo.c`</a>（276 行，Linux v6.6 API）
-- 构建脚本：<a href="code/B-D.10.6/Makefile" data-code-viewer="true" data-code-title="Makefile · 外部内核模块构建脚本" data-code-path="code/B-D.10.6/Makefile" data-code-lines="1-11">`code/B-D.10.6/Makefile`</a>
+- 完整源码：[`code/B-D.10.6/ep_card_demo.c`](code/B-D.10.6/ep_card_demo.c){: data-code-viewer="true" data-code-title="ep_card_demo.c · 完整 PCIe EP 卡驱动" data-code-path="code/B-D.10.6/ep_card_demo.c" data-code-lines="1-276"}（276 行，Linux v6.6 API）
+- 构建脚本：[`code/B-D.10.6/Makefile`](code/B-D.10.6/Makefile){: data-code-viewer="true" data-code-title="Makefile · 外部内核模块构建脚本" data-code-path="code/B-D.10.6/Makefile" data-code-lines="1-11"}
 
 ### 第一段：数据结构、`probe()` 激活与 `goto` 失败清理
 
