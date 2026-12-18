@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 940" role="img" style="max-width:1400px;width:100%">
+<title>PCIe Gen6 三大变革因果链与 256 B FLIT 结构</title>
+<text x="700" y="42" font-size="25" fill="currentColor" font-weight="700" text-anchor="middle">PCIe Gen6 三大变革的物理因果链与 256 B FLIT 结构</text>
+<text x="700" y="76" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">改调制方式这一件事，被迫牵动了包格式与纠错机制两处；对软件仍然透明（TLP 语义 / 配置空间 / BAR / MSI 原样保留）</text>
+<rect x="25" y="108" width="310" height="236" rx="6" fill="#b91c1c" fill-opacity="0.1" stroke="#b91c1c" stroke-width="2"/>
+<text x="41" y="142" font-size="18" fill="#b91c1c" font-weight="700" text-anchor="start">① NRZ 撞墙</text>
+<text x="41" y="174" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">64 GT/s → Nyquist 32 GHz</text>
+<text x="41" y="198" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">板材与连接器插损失控</text>
+<text x="41" y="222" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">任何 Preset 组合都补不回来</text>
+<rect x="37" y="258" width="286" height="72" rx="6" fill="#b91c1c" fill-opacity="0.2" stroke="#b91c1c" stroke-width="2"/>
+<text x="180.0" y="286" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">Gen4/5 的老路（单纯提频）</text>
+<text x="180.0" y="310" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">在 64 GT/s 走不通</text>
+<line x1="340" y1="226.0" x2="360" y2="226.0" stroke="#475569" stroke-width="3"/>
+<polygon points="360.0,226.0 350.1,230.8 350.1,221.2" fill="#475569"/>
+<rect x="365" y="108" width="310" height="236" rx="6" fill="#2563eb" fill-opacity="0.1" stroke="#2563eb" stroke-width="2"/>
+<text x="381" y="142" font-size="18" fill="#2563eb" font-weight="700" text-anchor="start">② 改 PAM4</text>
+<text x="381" y="174" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">波特率留在 32 GBd（Nyquist 16 GHz）</text>
+<text x="381" y="198" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">4 电平带 2 bit → 带宽翻倍</text>
+<text x="381" y="222" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">电平间距缩到 1/3 → SNR 掉约 9.5 dB</text>
+<rect x="377" y="258" width="286" height="72" rx="6" fill="#2563eb" fill-opacity="0.2" stroke="#2563eb" stroke-width="2"/>
+<text x="520.0" y="286" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">频率不动，带宽翻倍</text>
+<text x="520.0" y="310" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">代价全部落在信噪比上</text>
+<line x1="680" y1="226.0" x2="700" y2="226.0" stroke="#475569" stroke-width="3"/>
+<polygon points="700.0,226.0 690.1,230.8 690.1,221.2" fill="#475569"/>
+<rect x="705" y="108" width="310" height="236" rx="6" fill="#d97706" fill-opacity="0.1" stroke="#d97706" stroke-width="2"/>
+<text x="721" y="142" font-size="18" fill="#d97706" font-weight="700" text-anchor="start">③ 裸误码暴涨</text>
+<text x="721" y="174" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">裸误码率 10^-4 ~ 10^-6 量级</text>
+<text x="721" y="198" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">重传变成常态 → 带宽被重传吃掉</text>
+<text x="721" y="222" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">CRC + 链路层重传兜不住</text>
+<rect x="717" y="258" width="286" height="72" rx="6" fill="#d97706" fill-opacity="0.2" stroke="#d97706" stroke-width="2"/>
+<text x="860.0" y="286" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">→ 强制引入 FEC</text>
+<text x="860.0" y="310" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">从“可选”变成“必选”</text>
+<line x1="1020" y1="226.0" x2="1040" y2="226.0" stroke="#475569" stroke-width="3"/>
+<polygon points="1040.0,226.0 1030.1,230.8 1030.1,221.2" fill="#475569"/>
+<rect x="1045" y="108" width="310" height="236" rx="6" fill="#7c3aed" fill-opacity="0.1" stroke="#7c3aed" stroke-width="2"/>
+<text x="1061" y="142" font-size="18" fill="#7c3aed" font-weight="700" text-anchor="start">④ 改 256 B 定长 FLIT</text>
+<text x="1061" y="174" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">给 FEC/CRC 一个固定纠错块边界</text>
+<text x="1061" y="198" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">流控与重传按定长单元大幅简化</text>
+<text x="1061" y="222" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">上层 TLP 语义对软件完全透明</text>
+<rect x="1057" y="258" width="286" height="72" rx="6" fill="#7c3aed" fill-opacity="0.2" stroke="#7c3aed" stroke-width="2"/>
+<text x="1200.0" y="286" font-size="14" fill="currentColor" font-weight="700" text-anchor="middle">FLIT ＝ Flow Control Unit</text>
+<text x="1200.0" y="310" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">物理/链路层的内部封装</text>
+<text x="25" y="384" font-size="19" fill="currentColor" font-weight="700" text-anchor="start">256 B FLIT 字节布局：定长块给 FEC 与 CRC 一个固定边界</text>
+<rect x="25" y="400" width="1245" height="64" rx="6" fill="#2563eb" fill-opacity="0.16" stroke="#2563eb" stroke-width="2"/>
+<text x="647.5" y="440" font-size="17" fill="#2563eb" font-weight="700" text-anchor="middle">236 B TLP 载荷（变长 TLP 被打包进定长 FLIT）</text>
+<rect x="1270" y="400" width="32" height="64" rx="6" fill="#d97706" fill-opacity="0.16" stroke="#d97706" stroke-width="2"/>
+<rect x="1302" y="400" width="42" height="64" rx="6" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="2"/>
+<rect x="1344" y="400" width="31" height="64" rx="6" fill="#7c3aed" fill-opacity="0.16" stroke="#7c3aed" stroke-width="2"/>
+<text x="25" y="490" font-size="13.5" fill="#475569" font-weight="400" text-anchor="start">等比条：256 B ＝ 236 B TLP + 6 B DLP + 8 B CRC + 6 B FEC（四段合计正好 256 B）</text>
+<rect x="25" y="509" width="16" height="16" rx="3" fill="#2563eb" fill-opacity="0.3" stroke="#2563eb" stroke-width="1.5"/>
+<text x="48" y="522" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">236 B TLP 载荷</text>
+<rect x="181.0" y="509" width="16" height="16" rx="3" fill="#d97706" fill-opacity="0.3" stroke="#d97706" stroke-width="1.5"/>
+<text x="204.0" y="522" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">6 B DLP（链路层 ACK/NAK 与流控）</text>
+<rect x="476.0" y="509" width="16" height="16" rx="3" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.5"/>
+<text x="499.0" y="522" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">8 B CRC（检错）</text>
+<rect x="643.0" y="509" width="16" height="16" rx="3" fill="#7c3aed" fill-opacity="0.3" stroke="#7c3aed" stroke-width="1.5"/>
+<text x="666.0" y="522" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">6 B FEC（纠错）</text>
+<text x="25" y="562" font-size="16" fill="currentColor" font-weight="700" text-anchor="start">尾部 20 B（DLP + CRC + FEC）放大显示：三层误码兜底各占一段</text>
+<rect x="25" y="576" width="405" height="76" rx="6" fill="#d97706" fill-opacity="0.14" stroke="#d97706" stroke-width="2"/>
+<text x="227.5" y="608" font-size="17" fill="#d97706" font-weight="700" text-anchor="middle">6 B DLP</text>
+<text x="227.5" y="634" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">链路层 ACK/NAK 与流控信息</text>
+<rect x="430" y="576" width="540" height="76" rx="6" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="2"/>
+<text x="700.0" y="608" font-size="17" fill="#0d9488" font-weight="700" text-anchor="middle">8 B CRC</text>
+<text x="700.0" y="634" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">检错：FEC 纠不过来的残余错误</text>
+<rect x="970" y="576" width="405" height="76" rx="6" fill="#7c3aed" fill-opacity="0.14" stroke="#7c3aed" stroke-width="2"/>
+<text x="1172.5" y="608" font-size="17" fill="#7c3aed" font-weight="700" text-anchor="middle">6 B FEC</text>
+<text x="1172.5" y="634" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">纠错：3 路交织，实时纠正零星误码</text>
+<text x="25" y="692" font-size="19" fill="currentColor" font-weight="700" text-anchor="start">三层误码兜底：FEC 纠错 → CRC 检错 → FLIT 粒度重放</text>
+<rect x="25" y="710" width="410" height="112" rx="6" fill="#15803d" fill-opacity="0.12" stroke="#15803d" stroke-width="2"/>
+<text x="41" y="742" font-size="16" fill="#15803d" font-weight="700" text-anchor="start">第 1 层：3 路交织 FEC 纠错</text>
+<text x="41" y="772" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">硬件实时纠正零星误码，不触发重传</text>
+<text x="41" y="796" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">把裸误码率 10^-4 压回可工作区间</text>
+<rect x="485" y="710" width="410" height="112" rx="6" fill="#d97706" fill-opacity="0.12" stroke="#d97706" stroke-width="2"/>
+<text x="501" y="742" font-size="16" fill="#d97706" font-weight="700" text-anchor="start">第 2 层：8 B CRC 检错</text>
+<text x="501" y="772" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">FEC 纠不过来的残余错误在这里被发现</text>
+<text x="501" y="796" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">检出即进入重放流程</text>
+<rect x="945" y="710" width="430" height="112" rx="6" fill="#2563eb" fill-opacity="0.12" stroke="#2563eb" stroke-width="2"/>
+<text x="961" y="742" font-size="16" fill="#2563eb" font-weight="700" text-anchor="start">第 3 层：FLIT 粒度重放</text>
+<text x="961" y="772" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">NAK 后按 FLIT 整块重传，边界可预测</text>
+<text x="961" y="796" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">残余误码率压回 10^-12 目标线以下</text>
+<line x1="441" y1="766.0" x2="479" y2="766.0" stroke="#475569" stroke-width="3"/>
+<polygon points="479.0,766.0 469.1,770.8 469.1,761.2" fill="#475569"/>
+<line x1="901" y1="766.0" x2="939" y2="766.0" stroke="#475569" stroke-width="3"/>
+<polygon points="939.0,766.0 929.1,770.8 929.1,761.2" fill="#475569"/>
+<text x="700" y="860" font-size="13.5" fill="#475569" font-weight="400" text-anchor="middle">读法：上半部分是“为什么必须改”的因果链（自左向右），下半部分是“改成什么样”的字节布局与三层兜底。</text>
+<text x="700" y="886" font-size="13.5" fill="#475569" font-weight="400" text-anchor="middle">对软件的影响：事务层 TLP 语义、配置空间、BAR、MSI 全部不变；FEC 引入固定延迟，这是 Gen6 链路延迟略高于 Gen5 的原因。</text>
+<text x="700" y="912" font-size="13.5" fill="#475569" font-weight="400" text-anchor="middle">数值口径：64 GT/s PAM4 ＝ 32 GBd 波特率；SNR 损失约 9.5 dB、裸误码率 10^-4 量级与 256 B FLIT 段划分为规范口径的工程近似，机制底座见 B-F.16.1。</text>
+</svg>
