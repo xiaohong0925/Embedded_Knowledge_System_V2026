@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 990" role="img" style="max-width:1400px;width:100%">
+<title>PCIe 降速定位的五源证据链与决策树</title>
+<text x="700" y="42" font-size="25" fill="currentColor" font-weight="700" text-anchor="middle">PCIe 降速定位：多字段五源证据链与决策树</text>
+<text x="700" y="76" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">统一实例：Root Port 0000:60:02.0 → Gen4 x4 FPGA 采集卡 0000:63:00.0；入口只有 LnkSta 与 LnkCap 的对比</text>
+<rect x="380" y="102" width="640" height="76" rx="6" fill="#475569" fill-opacity="0.12" stroke="#475569" stroke-width="2"/>
+<text x="700" y="134" font-size="18" fill="#475569" font-weight="700" text-anchor="middle">入口：发现降速（LnkSta &lt; LnkCap）</text>
+<text x="700" y="162" font-size="14.5" fill="currentColor" font-weight="400" text-anchor="middle">唯一入口是这两个字段的对比；单看 LnkSta 或单看 dmesg 都不能定性</text>
+<line x1="700" y1="178" x2="700" y2="202" stroke="#475569" stroke-width="2"/>
+<line x1="185" y1="202" x2="1215" y2="202" stroke="#475569" stroke-width="2"/>
+<line x1="185" y1="202" x2="185" y2="226" stroke="#475569" stroke-width="2"/>
+<line x1="700" y1="202" x2="700" y2="226" stroke="#475569" stroke-width="2"/>
+<line x1="1215" y1="202" x2="1215" y2="226" stroke="#475569" stroke-width="2"/>
+<rect x="25" y="226" width="320" height="586" rx="6" fill="#0d9488" fill-opacity="0.08" stroke="#0d9488" stroke-width="2"/>
+<rect x="25" y="226" width="320" height="66" rx="6" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="2"/>
+<text x="185.0" y="256" font-size="18" fill="#0d9488" font-weight="700" text-anchor="middle">分支① 宽度降级</text>
+<text x="185.0" y="280" font-size="14" fill="currentColor" font-weight="400" text-anchor="middle">Width x4 → x1（速率正常）</text>
+<text x="43" y="336" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">查：插槽实际接线</text>
+<text x="43" y="366" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">查：BIOS Bifurcation（x16 拆 4×x4）</text>
+<text x="43" y="396" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">查：设备树/固件的 Lane 映射</text>
+<text x="43" y="426" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">查：金手指触点与连接器</text>
+<text x="43" y="456" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">Lane 断一根，宽度就减半</text>
+<text x="43" y="486" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">判据：Phase 全 + 且 AER 计数为 0</text>
+<text x="43" y="516" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">→ 是接线/配置问题，不是 SI</text>
+<rect x="39" y="566" width="292" height="96" rx="6" fill="#15803d" fill-opacity="0.12" stroke="#15803d" stroke-width="2"/>
+<text x="185.0" y="594" font-size="14.5" fill="#15803d" font-weight="700" text-anchor="middle">本例：宽度 x4（OK）</text>
+<text x="185.0" y="620" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">不走这条分支，直接进分支②</text>
+<text x="185.0" y="644" font-size="13" fill="currentColor" font-weight="400" text-anchor="middle">（LnkSta: Width x4，未降宽）</text>
+<text x="185.0" y="706" font-size="13" fill="#475569" font-weight="400" text-anchor="middle">宽度与速率是两条独立证据</text>
+<text x="185.0" y="730" font-size="13" fill="#475569" font-weight="400" text-anchor="middle">必须分开读，不能混成一句“降级”</text>
+<rect x="365" y="226" width="670" height="586" rx="6" fill="#2563eb" fill-opacity="0.06" stroke="#2563eb" stroke-width="2"/>
+<rect x="365" y="226" width="670" height="66" rx="6" fill="#2563eb" fill-opacity="0.16" stroke="#2563eb" stroke-width="2"/>
+<text x="700.0" y="256" font-size="18" fill="#2563eb" font-weight="700" text-anchor="middle">分支② 速率降级（16 GT/s → 8 GT/s）</text>
+<text x="700.0" y="280" font-size="14" fill="currentColor" font-weight="400" text-anchor="middle">本例主路径：宽度 OK、速率降一代 → 五个证据源逐个交叉核验</text>
+<rect x="375" y="302" width="650" height="96" rx="6" fill="#2563eb" fill-opacity="0.12" stroke="#2563eb" stroke-width="2"/>
+<text x="391" y="330" font-size="16" fill="#2563eb" font-weight="700" text-anchor="start">① 两端 LnkCap / LnkSta：先排对端能力瓶颈</text>
+<text x="391" y="356" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">读法：RC 与 EP 两端都要读；只读一端会把“对端只支持 Gen3”误判成 SI 故障</text>
+<text x="391" y="380" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">本例：两端 LnkCap 均为 16.0 GT/s x4 → 能力瓶颈排除</text>
+<rect x="375" y="404" width="650" height="96" rx="6" fill="#d97706" fill-opacity="0.12" stroke="#d97706" stroke-width="2"/>
+<text x="391" y="432" font-size="16" fill="#d97706" font-weight="700" text-anchor="start">② LnkCap2 / LnkCtl2：排固件或 Target Speed 主动限速</text>
+<text x="391" y="458" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">LnkCtl2 的 Target Link Speed 被写成 8.0 GT/s 时，链路根本没去试 16 GT/s</text>
+<text x="391" y="482" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">本例：LnkCtl2 = 16.0 GT/s → 主动限速这条排除</text>
+<rect x="375" y="506" width="650" height="96" rx="6" fill="#b91c1c" fill-opacity="0.12" stroke="#b91c1c" stroke-width="2"/>
+<text x="391" y="534" font-size="16" fill="#b91c1c" font-weight="700" text-anchor="start">③ LnkSta2：定 Phase 1/2/3 卡点（本例 EqualizationPhase3-）</text>
+<text x="391" y="560" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">四个位：EqualizationComplete / Phase1 / Phase2 / Phase3；Phase3- ＝ EP 发送方向不达标</text>
+<text x="391" y="584" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">本例：Phase1+ Phase2+ Phase3- EqComplete- → 卡在 RC 指挥 EP 调 TX Preset</text>
+<rect x="375" y="608" width="650" height="96" rx="6" fill="#7c3aed" fill-opacity="0.12" stroke="#7c3aed" stroke-width="2"/>
+<text x="391" y="636" font-size="16" fill="#7c3aed" font-weight="700" text-anchor="start">④ AER sysfs：aer_dev_correctable 判信道劣化趋势</text>
+<text x="391" y="662" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">Corrected 计数（RxErr / BadTLP）持续上涨 ＝ 信道劣化的旁证；Corrected 看趋势</text>
+<text x="391" y="686" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">本例：RxErr 1523、BadTLP 87 → 连 8 GT/s 都跑不稳</text>
+<rect x="375" y="710" width="650" height="96" rx="6" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="2"/>
+<text x="391" y="738" font-size="16" fill="#0d9488" font-weight="700" text-anchor="start">⑤ dmesg：核对 AER 报错与内核重训/插拔现场</text>
+<text x="391" y="764" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">看 AER Corrected/Uncorrectable 报错、pciehp 或 quirks 重训记录</text>
+<text x="391" y="788" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">本例：pcieport 0000:60:02.0: AER: Corrected error received: 0000:63:00.0</text>
+<rect x="1055" y="226" width="320" height="586" rx="6" fill="#d97706" fill-opacity="0.08" stroke="#d97706" stroke-width="2"/>
+<rect x="1055" y="226" width="320" height="66" rx="6" fill="#d97706" fill-opacity="0.16" stroke="#d97706" stroke-width="2"/>
+<text x="1215.0" y="256" font-size="18" fill="#d97706" font-weight="700" text-anchor="middle">分支③ 偶发降速</text>
+<text x="1215.0" y="280" font-size="14" fill="currentColor" font-weight="400" text-anchor="middle">重启后恢复 16 GT/s</text>
+<text x="1073" y="336" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">查：PHY 供电纹波</text>
+<text x="1073" y="366" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">查：高温下 jitter 恶化</text>
+<text x="1073" y="396" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">查：REFCLK 精度与 SSC 匹配</text>
+<text x="1073" y="426" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">查：连接器插损与接触</text>
+<text x="1073" y="456" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">判据：dmesg 无 retrain 但速率反复跳</text>
+<text x="1073" y="486" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">→ 典型是环境问题，不是协商问题</text>
+<rect x="1069" y="566" width="292" height="96" rx="6" fill="#15803d" fill-opacity="0.12" stroke="#15803d" stroke-width="2"/>
+<text x="1215.0" y="594" font-size="14.5" fill="#15803d" font-weight="700" text-anchor="middle">本例：降速稳定复现</text>
+<text x="1215.0" y="620" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">不走这条分支</text>
+<text x="1215.0" y="644" font-size="13" fill="currentColor" font-weight="400" text-anchor="middle">（每次上电都停在 8.0 GT/s）</text>
+<text x="1215.0" y="706" font-size="13" fill="#475569" font-weight="400" text-anchor="middle">偶发 vs 稳定，是两类工单</text>
+<text x="1215.0" y="730" font-size="13" fill="#475569" font-weight="400" text-anchor="middle">前者先查环境，后者先查信道</text>
+<rect x="25" y="832" width="1350" height="66" rx="6" fill="#b91c1c" fill-opacity="0.1" stroke="#b91c1c" stroke-width="2"/>
+<text x="700" y="858" font-size="17" fill="#b91c1c" font-weight="700" text-anchor="middle">红线：单字段不能直接定性——LnkSta 只说“降速了”，LnkSta2 才说“卡在哪个 Phase”</text>
+<text x="700" y="884" font-size="14.5" fill="currentColor" font-weight="400" text-anchor="middle">五源互相印证（能力 / 主动限速 / Phase 卡点 / AER 趋势 / dmesg 现场），才能把“降速”落到具体信道与具体方向</text>
+<text x="700" y="930" font-size="13.5" fill="#475569" font-weight="400" text-anchor="middle">读法：顶部入口 → 三条分支；本例走中间分支，五个证据源自上而下逐个排除或实锤。</text>
+<text x="700" y="956" font-size="13.5" fill="#475569" font-weight="400" text-anchor="middle">证据边界：字段名与取值形态取自 lspci -vvvv 的 LnkCap/LnkSta/LnkCap2/LnkCtl2/LnkSta2 解码，数值为本篇教学实例。</text>
+</svg>

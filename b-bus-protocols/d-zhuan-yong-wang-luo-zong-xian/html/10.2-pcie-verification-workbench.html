@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PCIe 三视图交叉核验台与 resource flags／setpci 解码器</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:#ffffff;--panel:#f6f8fa;--panel2:#eef2f7;--text:#1f2328;--muted:#57606a;--line:#cbd5e1;
+  --blue:#2563eb;--blue-bg:#dbeafe;--blue-border:#60a5fa;
+  --teal:#0d9488;--teal-bg:#ccfbf1;--teal-border:#2dd4bf;
+  --amber:#d97706;--amber-bg:#fef3c7;--amber-border:#fbbf24;
+  --purple:#7c3aed;--purple-bg:#ede9fe;--purple-border:#a78bfa;
+  --green:#15803d;--green-bg:#dcfce7;--green-border:#4ade80;
+  --red:#b91c1c;--red-bg:#fee2e2;--red-border:#f87171;
+}
+@media(prefers-color-scheme:dark){
+  :root{
+    --bg:#0d1117;--panel:#161b22;--panel2:#1f2733;--text:#e6edf3;--muted:#8b949e;--line:#30363d;
+    --blue:#58a6ff;--blue-bg:#13233a;--blue-border:#1f6feb;
+    --teal:#39d353;--teal-bg:#122d25;--teal-border:#2ea043;
+    --amber:#e3b341;--amber-bg:#34260f;--amber-border:#9e6a03;
+    --purple:#bc8cff;--purple-bg:#271c3a;--purple-border:#8957e5;
+    --green:#56d364;--green-bg:#122d1f;--green-border:#238636;
+    --red:#ff7b72;--red-bg:#381619;--red-border:#f85149;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;padding:14px 16px;background:var(--bg);color:var(--text);font:14px/1.55 system-ui,"Microsoft YaHei",sans-serif}
+.tabs{display:flex;gap:8px;border-bottom:2px solid var(--line);padding-bottom:10px;margin-bottom:12px;flex-wrap:wrap}
+.tab-btn{border:1px solid var(--line);background:var(--panel);color:var(--text);padding:7px 14px;border-radius:6px;font-weight:600;cursor:pointer;font-size:13.5px}
+.tab-btn.active{background:var(--blue);color:#fff;border-color:var(--blue)}
+.tab-pane{display:none}
+.tab-pane.active{display:block}
+.dim-bar{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;align-items:center}
+button.dim-btn{border:1px solid var(--line);background:var(--panel);color:var(--text);padding:5px 11px;border-radius:6px;cursor:pointer;font-size:12.5px;font-weight:600;transition:all .15s}
+button.dim-btn:hover{border-color:var(--blue);color:var(--blue)}
+button.dim-btn.active{background:var(--blue);color:#fff;border-color:var(--blue)}
+.badge{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.b-blue{background:var(--blue-bg);color:var(--blue);border:1px solid var(--blue-border)}
+.b-teal{background:var(--teal-bg);color:var(--teal);border:1px solid var(--teal-border)}
+.b-amber{background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber-border)}
+.b-purple{background:var(--purple-bg);color:var(--purple);border:1px solid var(--purple-border)}
+.b-green{background:var(--green-bg);color:var(--green);border:1px solid var(--green-border)}
+.b-red{background:var(--red-bg);color:var(--red);border:1px solid var(--red-border)}
+.wb-grid{display:grid;grid-template-columns:1.35fr 1fr;gap:10px}
+.stack{display:flex;flex-direction:column;gap:10px}
+.card{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:10px 11px}
+.card h3{margin:0 0 7px;font-size:13.5px;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+.term{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-family:ui-monospace,Consolas,monospace;font-size:12px;line-height:1.55;overflow-x:auto}
+.t-cmd{color:var(--muted);font-weight:700;margin-bottom:4px;border-bottom:1px dashed var(--line);padding-bottom:3px}
+.t-line{padding:2px 5px;border-radius:4px;white-space:pre;transition:background .15s}
+.t-line.hi-blue{background:var(--blue-bg);color:var(--blue);font-weight:700}
+.t-line.hi-teal{background:var(--teal-bg);color:var(--teal);font-weight:700}
+.t-line.hi-purple{background:var(--purple-bg);color:var(--purple);font-weight:700}
+.t-line.hi-amber{background:var(--amber-bg);color:var(--amber);font-weight:700}
+.t-line.hi-green{background:var(--green-bg);color:var(--green);font-weight:700}
+.t-line.dim{opacity:.48}
+.verdict-card{margin-top:10px;border:1.5px solid var(--blue-border);background:var(--panel);border-radius:8px;padding:10px 12px}
+.verdict-head{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px;font-weight:700;font-size:13.5px}
+.verdict-cols{display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:12.5px}
+.v-box{border-radius:6px;padding:7px 10px}
+.v-can{background:var(--green-bg);border:1px solid var(--green-border)}
+.v-cant{background:var(--red-bg);border:1px solid var(--red-border)}
+
+/* Tab 2: Decoders */
+.dec-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.flag-list{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}
+.flag-item{display:flex;align-items:flex-start;gap:6px;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:6px 8px;font-size:12px;cursor:pointer}
+.flag-item input{margin-top:2px}
+.hex-readout{padding:8px 10px;border-radius:6px;background:var(--purple-bg);border:1.5px solid var(--purple-border);font-family:ui-monospace,Consolas,monospace;font-size:13px;margin-top:6px}
+.setpci-presets{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+button.ctrl{border:1px solid var(--line);background:var(--panel);color:var(--text);padding:4px 10px;border-radius:5px;cursor:pointer;font-size:12px}
+button.ctrl:hover{border-color:var(--blue);color:var(--blue)}
+.byte-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0;font-family:ui-monospace,Consolas,monospace;text-align:center}
+.byte-cell{border:1.5px solid var(--line);background:var(--bg);border-radius:6px;padding:6px 4px}
+.byte-cell .b-idx{font-size:11px;color:var(--muted)}
+.byte-cell .b-hex{font-size:15px;font-weight:700;margin:2px 0;color:var(--blue)}
+.byte-cell .b-role{font-size:11px}
+.decode-summary{padding:8px 10px;border-radius:6px;background:var(--teal-bg);border:1.5px solid var(--teal-border);font-size:12.5px;line-height:1.6}
+@media(max-width:780px){.wb-grid,.verdict-cols,.dec-grid,.flag-list{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<div class="tabs">
+  <button class="tab-btn active" id="btn-tab-wb" type="button">① 三视图联动交叉核验台（lspci ↔ sysfs ↔ setpci）</button>
+  <button class="tab-btn" id="btn-tab-dec" type="button">② sysfs resource flags 与 setpci 小端序解码器</button>
+</div>
+
+<!-- TAB 1: 3-View Cross Check Workbench -->
+<div class="tab-pane active" id="pane-wb">
+  <div class="dim-bar">
+    <span style="font-size:12px;color:var(--muted);font-weight:700">选择核验维度：</span>
+    <button class="dim-btn active" data-dim="id" type="button">1. 身份与 Class Code</button>
+    <button class="dim-btn" data-dim="cmd" type="button">2. Command 开关与 DMA 使能</button>
+    <button class="dim-btn" data-dim="bar0" type="button">3. BAR0 地址与 16 KB 大小</button>
+    <button class="dim-btn" data-dim="cap" type="button">4. Capability 链与 MSI-X</button>
+    <button class="dim-btn" data-dim="link" type="button">5. LnkCap / LnkSta 链路</button>
+    <button class="dim-btn" data-dim="drv" type="button">6. 驱动绑定与证据边界</button>
+  </div>
+
+  <div class="wb-grid">
+    <div class="card">
+      <h3><span>视图 ③：lspci 全景解码</span><span class="badge b-blue">真源 A + B + C</span></h3>
+      <div class="term">
+        <div class="t-cmd">lspci -D -s 0000:62:00.0 -nnvv</div>
+        <div class="t-line" data-lspci="id">0000:62:00.0 Non-Volatile memory controller [0108]: Example NVMe Controller [1234:5678] (prog-if 02 [NVM Express])</div>
+        <div class="t-line" data-lspci="cmd">        Control: I/O- Mem+ BusMaster+ SpecCycle- MemWINV- VGASnoop- ParErr- Stepping- SERR- FastB2B- DisINTx-</div>
+        <div class="t-line" data-lspci="bar0">        Region 0: Memory at f4000000 (64-bit, non-prefetchable) [size=16K]</div>
+        <div class="t-line" data-lspci="cap">        Capabilities: [40] Power Management version 3</div>
+        <div class="t-line" data-lspci="cap">        Capabilities: [50] MSI-X: Enable+ Count=4 Masked-</div>
+        <div class="t-line" data-lspci="cap bar0">                Vector table: BAR=0 offset=00002000</div>
+        <div class="t-line" data-lspci="cap bar0">                PBA: BAR=0 offset=00003000</div>
+        <div class="t-line" data-lspci="cap link">        Capabilities: [70] Express (v2) Endpoint, MSI 00</div>
+        <div class="t-line" data-lspci="link">                LnkCap: Port #0, Speed 16GT/s, Width x4</div>
+        <div class="t-line" data-lspci="link">                LnkSta: Speed 16GT/s, Width x4</div>
+        <div class="t-line" data-lspci="drv">        Kernel driver in use: nvme</div>
+      </div>
+    </div>
+
+    <div class="stack">
+      <div class="card">
+        <h3><span>视图 ②：sysfs 内核资源账本</span><span class="badge b-purple">真源 B（resource_show）</span></h3>
+        <div class="term">
+          <div class="t-cmd">cat /sys/bus/pci/devices/0000:62:00.0/resource</div>
+          <div class="t-line" data-sysfs="bar0">0x00000000f4000000 0x00000000f4003fff 0x0000000000140204</div>
+          <div class="t-line" data-sysfs="bar0">0x0000000000000000 0x0000000000000000 0x0000000000000000</div>
+          <div class="t-line" data-sysfs="id"># 同目录 vendor=0x1234  device=0x5678  class=0x010802</div>
+          <div class="t-line" data-sysfs="drv"># 同目录 driver -> ../../../../bus/pci/drivers/nvme</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3><span>视图 ①：setpci 原始配置偏移</span><span class="badge b-teal">真源 A（只读硬件寄存器）</span></h3>
+        <div class="term">
+          <div class="t-line" data-setpci="id">setpci -s 0000:62:00.0 00.l  =>  56781234  (Vendor=1234 Dev=5678)</div>
+          <div class="t-line" data-setpci="cmd">setpci -s 0000:62:00.0 04.w  =>  0006      (bit1 Mem+ bit2 BusMaster+)</div>
+          <div class="t-line" data-setpci="bar0">setpci -s 0000:62:00.0 10.l  =>  f4000004  (基址 f4000000 + 属性 0x4)</div>
+          <div class="t-line" data-setpci="cap">setpci -s 0000:62:00.0 34.b  =>  40        (首 Capability 偏移 0x40)</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="verdict-card">
+    <div class="verdict-head">
+      <span id="v-title">核验维度</span>
+      <span id="v-sources"></span>
+    </div>
+    <div class="verdict-cols">
+      <div class="v-box v-can" id="v-can"></div>
+      <div class="v-box v-cant" id="v-cant"></div>
+    </div>
+  </div>
+</div>
+
+<!-- TAB 2: Flags & Setpci Little-Endian Decoders -->
+<div class="tab-pane" id="pane-dec">
+  <div class="dec-grid">
+    <div class="card">
+      <h3><span>sysfs resource 第 3 列 flags 解码器</span><span class="badge b-purple">include/linux/ioport.h</span></h3>
+      <div style="font-size:12.5px;color:var(--muted);margin-bottom:6px">勾选/取消标志位，观察主实例 <code>0x0000000000140204</code> 怎样拼出：</div>
+      <div class="flag-list" id="flag-list">
+        <label class="flag-item"><input type="checkbox" data-bit="0x100000" checked><span><strong>IORESOURCE_MEM_64</strong><br><code>0x100000</code> 64 位内存资源</span></label>
+        <label class="flag-item"><input type="checkbox" data-bit="0x040000" checked><span><strong>IORESOURCE_SIZEALIGN</strong><br><code>0x040000</code> 按窗口尺寸对齐</span></label>
+        <label class="flag-item"><input type="checkbox" data-bit="0x002000"><span><strong>IORESOURCE_PREFETCH</strong><br><code>0x002000</code> 可预取（无副作用）</span></label>
+        <label class="flag-item"><input type="checkbox" data-bit="0x000200" checked><span><strong>IORESOURCE_MEM</strong><br><code>0x000200</code> Memory 空间</span></label>
+        <label class="flag-item"><input type="checkbox" data-bit="0x000100"><span><strong>IORESOURCE_IO</strong><br><code>0x000100</code> 老式 I/O 空间</span></label>
+        <label class="flag-item"><input type="checkbox" data-bit="0x000004" checked><span><strong>BAR 类型位 64-bit</strong><br><code>0x000004</code> 低 4 位属性 10b</span></label>
+        <label class="flag-item"><input type="checkbox" data-bit="0x000008"><span><strong>BAR 属性 Prefetch</strong><br><code>0x000008</code> 低 4 位 bit 3</span></label>
+        <label class="flag-item"><input type="checkbox" data-bit="0x20000000"><span><strong>IORESOURCE_UNSET</strong><br><code>0x20000000</code> 未分配（故障）</span></label>
+      </div>
+      <div class="hex-readout" id="flag-readout"></div>
+    </div>
+
+    <div class="card">
+      <h3><span>setpci 原始配置寄存器小端序解码器</span><span class="badge b-teal">.b / .w / .l</span></h3>
+      <div class="setpci-presets">
+        <button class="ctrl" type="button" data-sp="00.l">00.l = 56781234（身份）</button>
+        <button class="ctrl" type="button" data-sp="10.l">10.l = f4000004（BAR0）</button>
+        <button class="ctrl" type="button" data-sp="04.w">04.w = 0006（Command）</button>
+        <button class="ctrl" type="button" data-sp="34.b">34.b = 40（Cap Ptr）</button>
+      </div>
+      <div class="term" style="margin-bottom:8px">
+        <div id="sp-cmd-line" style="font-weight:700;color:var(--blue)"></div>
+      </div>
+      <div class="byte-strip" id="sp-bytes"></div>
+      <div class="decode-summary" id="sp-summary"></div>
+    </div>
+  </div>
+</div>
+
+<noscript>
+  <p>本交互工作台包含两部分：1. 同一主实例 NVMe 0000:62:00.0 的 lspci -D -s 0000:62:00.0 -nnvv、sysfs resource（0xf4000000 0xf4003fff 0x140204 与全 0 第二行）以及 setpci 只读偏移（00.l=56781234、04.w=0006、10.l=f4000004、34.b=40）的三视图交叉对照，区分硬件配置空间、Linux 内核状态和 pci.ids 数据库三种来源；2. sysfs resource flags 0x140204（IORESOURCE_MEM_64 + IORESOURCE_SIZEALIGN + IORESOURCE_MEM + BAR 64-bit 类型位 0x4）与 setpci 小端序拆解。</p>
+</noscript>
+
+<script>
+const $ = id => document.getElementById(id);
+
+function switchTab(name){
+  const isWb = name === "wb";
+  $("btn-tab-wb").classList.toggle("active", isWb);
+  $("btn-tab-dec").classList.toggle("active", !isWb);
+  $("pane-wb").classList.toggle("active", isWb);
+  $("pane-dec").classList.toggle("active", !isWb);
+}
+$("btn-tab-wb").onclick = () => switchTab("wb");
+$("btn-tab-dec").onclick = () => switchTab("dec");
+
+// ===== TAB 1: Cross-check dimensions =====
+const dims = {
+  id: {
+    title: "维度 1：设备身份与 Class Code 交叉核对",
+    cls: "hi-blue",
+    sources: [
+      { txt: "硬件配置空间 0x00 / 0x08", cls: "b-blue" },
+      { txt: "用户态 pci.ids 名称查表", cls: "b-amber" }
+    ],
+    can: "<strong>能确认：</strong><code>setpci 00.l</code> 返回的小端 <code>56781234</code>（低 16 位 Vendor <code>0x1234</code>，高 16 位 Device <code>0x5678</code>）与 <code>lspci</code> 的 <code>[1234:5678]</code>、sysfs <code>vendor/device</code> 三方一致；Class Code <code>0x010802</code> 对应 <code>[0108]</code> + <code>prog-if 02</code>。",
+    cant: "<strong>不能混淆：</strong><code>Example NVMe Controller</code> 这类英文名来自本地 <code>pci.ids</code> 数据库，不是硬件配置空间里的字符串；换一台旧数据库机器可能只显示 <code>Device 5678</code>，不代表硬件坏了。"
+  },
+  cmd: {
+    title: "维度 2：Command 开关（Mem+ / BusMaster+）核对",
+    cls: "hi-amber",
+    sources: [
+      { txt: "硬件配置空间 0x04 Command", cls: "b-blue" }
+    ],
+    can: "<strong>能确认：</strong><code>setpci 04.w</code> 读回 <code>0006</code>（bit 1 + bit 2），与 <code>lspci</code> 的 <code>Mem+ BusMaster+ I/O-</code> 一致：硬件已允许响应 BAR 内存访问，并允许设备作为主控发起 DMA。",
+    cant: "<strong>不能推断：</strong><code>BusMaster+</code> 只是“允许发起 DMA”的总开关，绝不能据此证明某次 DMA 传输已经成功、数据已落盘或没有 IOMMU 权限报错。"
+  },
+  bar0: {
+    title: "维度 3：BAR0 基址、64 位属性与 16 KB 窗口尺寸互证",
+    cls: "hi-teal",
+    sources: [
+      { txt: "硬件配置空间 0x10 BAR0", cls: "b-blue" },
+      { txt: "内核 resource_show() 账本", cls: "b-purple" }
+    ],
+    can: "<strong>能确认：</strong><code>setpci 10.l</code> 的 <code>f4000004</code> 清低 4 位得基址 <code>0xf4000000</code>、属性 <code>0x4</code>（64 位非预取）；<code>sysfs resource</code> 第 1 行给出 <code>end - start + 1 = 0x4000</code>（16 KB），第 2 行全 0 印证 BAR1 被高 32 位占用，三方与 <code>lspci Region 0</code> 完全闭环。",
+    cant: "<strong>注意局限：</strong>单靠只读 <code>setpci 10.l</code> <strong>看不出 16 KB 长度</strong>（因为不能对在用设备写全 1）；此外若嵌入式平台存在非 1:1 地址转换，<code>resource</code> 反映的是内核资源侧地址，不能盲当 BAR 原始值。"
+  },
+  cap: {
+    title: "维度 4：Capability 链表与 MSI-X 表位置核对",
+    cls: "hi-purple",
+    sources: [
+      { txt: "硬件配置空间 0x34 → 0x40/0x50/0x70", cls: "b-blue" },
+      { txt: "MSI-X Table 指向 BAR0+0x2000", cls: "b-teal" }
+    ],
+    can: "<strong>能确认：</strong><code>setpci 34.b</code> 返回 <code>40</code>，与 <code>lspci</code> 依次遍历出的 <code>[40] PM → [50] MSI-X → [70] PCIe</code> 链完全一致；MSI-X <code>Enable+ Count=4</code> 且向量表和 PBA 位于 BAR0 偏移 <code>0x2000 / 0x3000</code>。",
+    cant: "<strong>不能混淆：</strong>“表位于 BAR0”说明向量表在 MMIO 内存窗口里，不在配置空间里；MSI-X <code>Enable+</code> 是驱动接管后开启的结果，不是枚举刚发现设备时的初始状态。"
+  },
+  link: {
+    title: "维度 5：PCIe Capability 的 LnkCap / LnkSta 链路观察",
+    cls: "hi-green",
+    sources: [
+      { txt: "硬件配置空间 [70] PCIe Cap", cls: "b-blue" }
+    ],
+    can: "<strong>能确认：</strong>当前读取到本端声明能力 <code>16GT/s Width x4</code>（Gen4 x4），当前链路状态读数同为 <code>16GT/s Width x4</code>，与本页主实例教学构造一致。",
+    cant: "<strong>不能过度推断：</strong>即便两者不一致（如降速到 8GT/s），也不能单凭这一行就断定链路故障——还需结合对端能力、节能降速、<code>LnkCtl2</code> 与 AER 错误日志组成完整证据组（归 B-D.10.4）。"
+  },
+  drv: {
+    title: "维度 6：操作系统驱动绑定与三工具共同边界",
+    cls: "hi-purple",
+    sources: [
+      { txt: "Linux 内核驱动模型（sysfs driver）", cls: "b-purple" }
+    ],
+    can: "<strong>能确认：</strong><code>lspci</code> 末行的 <code>Kernel driver in use: nvme</code> 与 sysfs <code>driver</code> 符号链接一致，证明枚举与资源分配完成后，<code>nvme</code> 驱动已经成功绑定到 <code>0000:62:00.0</code>。",
+    cant: "<strong>共同红线：</strong>三种工具都属于“配置与内核账本的只读静态视图”，不能证明业务 I/O、NVMe 读写或链路长期稳定，也不能替代 <code>dmesg</code>、错误计数和协议分析仪。"
+  }
+};
+
+function selectDim(key){
+  const d = dims[key];
+  document.querySelectorAll(".dim-btn").forEach(b => b.classList.toggle("active", b.getAttribute("data-dim") === key));
+  document.querySelectorAll(".t-line").forEach(el => {
+    const tags = (el.getAttribute("data-lspci") || el.getAttribute("data-sysfs") || el.getAttribute("data-setpci") || "").split(/\s+/);
+    el.className = "t-line";
+    if(tags.includes(key)) el.classList.add(d.cls);
+    else el.classList.add("dim");
+  });
+  $("v-title").textContent = d.title;
+  $("v-sources").innerHTML = d.sources.map(s => `<span class="badge ${s.cls}">${s.txt}</span>`).join(" ");
+  $("v-can").innerHTML = d.can;
+  $("v-cant").innerHTML = d.cant;
+}
+
+document.querySelectorAll(".dim-btn").forEach(b => {
+  b.onclick = () => selectDim(b.getAttribute("data-dim"));
+});
+
+// ===== TAB 2: Flags Decoder =====
+function updateFlags(){
+  let val = 0;
+  const activeNames = [];
+  document.querySelectorAll("#flag-list input[type=checkbox]").forEach(cb => {
+    if(cb.checked){
+      const bit = parseInt(cb.getAttribute("data-bit"), 16);
+      val = (val | bit) >>> 0;
+      activeNames.push(cb.parentElement.querySelector("strong").textContent);
+    }
+  });
+  const hex16 = "0x" + val.toString(16).padStart(16, "0");
+  const isUnset = (val & 0x20000000) !== 0;
+  $("flag-readout").innerHTML =
+    `<div>合成 flags：<strong>${hex16}</strong></div>` +
+    `<div style="margin-top:4px;font-family:system-ui,sans-serif;font-size:12.5px">已置位：${activeNames.length ? activeNames.join(" + ") : "（无）"}</div>` +
+    (isUnset ? `<div style="margin-top:4px;color:var(--red);font-family:system-ui,sans-serif;font-size:12.5px"><strong>告警：</strong>检测到 IORESOURCE_UNSET，驱动调用 pci_enable_resources() 将返回 -EINVAL！</div>` : "");
+}
+document.querySelectorAll("#flag-list input").forEach(cb => cb.onchange = updateFlags);
+
+// ===== TAB 2: setpci Little-Endian Decoder =====
+const spCases = {
+  "00.l": {
+    cmd: "setpci -s 0000:62:00.0 00.l   →   输出：56781234（4 字节 DWORD）",
+    bytes: [
+      { idx: "偏移 0x03（高字节）", hex: "0x56", role: "Device ID 高 8 位" },
+      { idx: "偏移 0x02", hex: "0x78", role: "Device ID 低 8 位" },
+      { idx: "偏移 0x01", hex: "0x12", role: "Vendor ID 高 8 位" },
+      { idx: "偏移 0x00（低字节）", hex: "0x34", role: "Vendor ID 低 8 位" }
+    ],
+    summary: "<strong>小端序解读：</strong>PCIe 配置空间按小端序存放。32 位数值 <code>0x56781234</code> 的低 16 位（偏移 <code>0x00～0x01</code>）是 <strong>Vendor ID = <code>0x1234</code></strong>，高 16 位（偏移 <code>0x02～0x03</code>）是 <strong>Device ID = <code>0x5678</code></strong>，与 <code>lspci</code> 首行的 <code>[1234:5678]</code> 完全对应。"
+  },
+  "10.l": {
+    cmd: "setpci -s 0000:62:00.0 10.l   →   输出：f4000004（4 字节 BAR0 低 DWORD）",
+    bytes: [
+      { idx: "bits [31:24]", hex: "0xF4", role: "基址最高字节" },
+      { idx: "bits [23:16]", hex: "0x00", role: "基址次高字节" },
+      { idx: "bits [15:8]", hex: "0x00", role: "基址中低字节" },
+      { idx: "bits [7:0]", hex: "0x04", role: "低4位只读属性 0100b" }
+    ],
+    summary: "<strong>BAR0 拆解：</strong>屏蔽低 4 位属性后得到基地址 <strong><code>0xf4000000</code></strong>；低 4 位 <code>0x4</code>（<code>0100b</code>）表示 Memory 空间（bit 0 = 0）、64 位地址（bits [2:1] = 10b）、不可预取（bit 3 = 0）。注意：仅凭这一只读输出无法得知 16 KB 长度，需与 sysfs <code>resource</code> 交叉确认。"
+  },
+  "04.w": {
+    cmd: "setpci -s 0000:62:00.0 04.w   →   输出：0006（2 字节 Command 寄存器）",
+    bytes: [
+      { idx: "高字节 [15:8]", hex: "0x00", role: "SERR/INTx禁用=0" },
+      { idx: "低字节 [7:0]", hex: "0x06", role: "二进制 0000_0110" },
+      { idx: "bit 2 (0x4)", hex: "1", role: "BusMaster+（允许DMA）" },
+      { idx: "bit 1 / bit 0", hex: "1 / 0", role: "Mem+ / I/O-" }
+    ],
+    summary: "<strong>Command 拆解：</strong><code>0x0006 = (1 << 2) | (1 << 1)</code>，与 <code>lspci</code> 的 <code>Control: I/O- Mem+ BusMaster+</code> 逐位吻合。若此处读到 <code>0000</code>，说明 Memory 解码未开，CPU 访问 BAR0 不会得到有效响应。"
+  },
+  "34.b": {
+    cmd: "setpci -s 0000:62:00.0 34.b   →   输出：40（1 字节 Capabilities Pointer）",
+    bytes: [
+      { idx: "偏移 0x34", hex: "0x40", role: "首 Capability 偏移" },
+      { idx: "跳至 0x40", hex: "ID=0x01", role: "PM，Next=0x50" },
+      { idx: "跳至 0x50", hex: "ID=0x11", role: "MSI-X，Next=0x70" },
+      { idx: "跳至 0x70", hex: "ID=0x10", role: "PCIe，Next=0x00" }
+    ],
+    summary: "<strong>Capability 起点核对：</strong><code>.b</code> 表示只读 1 字节。偏移 <code>0x34</code> 读出 <code>0x40</code>，与 <code>lspci</code> 中第一条 <code>Capabilities: [40] Power Management</code> 完全一致；顺着每个节点的 Next 指针即可手算遍历整条传统 Capability 链。"
+  }
+};
+
+function selectSetpci(key){
+  const c = spCases[key];
+  $("sp-cmd-line").textContent = c.cmd;
+  $("sp-bytes").innerHTML = c.bytes.map(b =>
+    `<div class="byte-cell"><div class="b-idx">${b.idx}</div><div class="b-hex">${b.hex}</div><div class="b-role">${b.role}</div></div>`
+  ).join("");
+  $("sp-summary").innerHTML = c.summary;
+}
+document.querySelectorAll("[data-sp]").forEach(b => {
+  b.onclick = () => selectSetpci(b.getAttribute("data-sp"));
+});
+
+selectDim("id");
+updateFlags();
+selectSetpci("00.l");
+</script>
+</body>
+</html>

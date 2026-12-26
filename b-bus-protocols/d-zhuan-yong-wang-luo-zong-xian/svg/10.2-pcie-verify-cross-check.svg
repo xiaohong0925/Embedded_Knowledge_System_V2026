@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" style="max-width:1200px;width:100%">
+<title>10.2-pcie-verify-cross-check</title>
+<text x="600" y="40" font-size="26" fill="currentColor" font-weight="700" text-anchor="middle">同一台 NVMe（0000:62:00.0）的三层只读观察面与数据来源</text>
+<text x="600" y="72" font-size="17" fill="currentColor" font-weight="400" text-anchor="middle">三种工具不是互相重复，而是分别读取硬件配置空间、内核资源账本与本地 ID 数据库</text>
+<text x="50" y="112" font-size="19.5" fill="currentColor" font-weight="700" text-anchor="start">1. 数据真源层（每条字段来自不同层级，排障时切勿混为一谈）</text>
+<rect x="50" y="128" width="360" height="126" rx="6" fill="#2563eb" fill-opacity="0.12" stroke="#2563eb" stroke-width="2"/>
+<text x="230" y="156" font-size="18" fill="#2563eb" font-weight="700" text-anchor="middle">真源 A：硬件 4 KB 配置空间</text>
+<text x="230" y="184" font-size="14.5" fill="currentColor" font-weight="400" text-anchor="middle">经 sysfs .../config → 内核 ECAM 读写</text>
+<text x="230" y="212" font-size="14.5" fill="currentColor" font-weight="700" text-anchor="middle">0x00=56781234 | 0x04=0006</text>
+<text x="230" y="238" font-size="14.5" fill="currentColor" font-weight="700" text-anchor="middle">0x10=f4000004 | 0x34=40</text>
+<rect x="430" y="128" width="360" height="126" rx="6" fill="#7c3aed" fill-opacity="0.12" stroke="#7c3aed" stroke-width="2"/>
+<text x="610" y="156" font-size="18" fill="#7c3aed" font-weight="700" text-anchor="middle">真源 B：Linux 内核运行态与资源树</text>
+<text x="610" y="184" font-size="14.5" fill="currentColor" font-weight="400" text-anchor="middle">pci_dev-&gt;resource[] / driver / NUMA</text>
+<text x="610" y="212" font-size="14.5" fill="currentColor" font-weight="700" text-anchor="middle">start=0xf4000000 end=0xf4003fff</text>
+<text x="610" y="238" font-size="14.5" fill="currentColor" font-weight="700" text-anchor="middle">flags=0x140204 | driver=nvme</text>
+<rect x="810" y="128" width="340" height="126" rx="6" fill="#d97706" fill-opacity="0.12" stroke="#d97706" stroke-width="2"/>
+<text x="980" y="156" font-size="18" fill="#d97706" font-weight="700" text-anchor="middle">真源 C：用户态本地 pci.ids 数据库</text>
+<text x="980" y="184" font-size="14.5" fill="currentColor" font-weight="400" text-anchor="middle">仅按 16 位数值查表翻译成可读名称</text>
+<text x="980" y="212" font-size="14.5" fill="currentColor" font-weight="700" text-anchor="middle">[1234:5678] → 厂商／设备英文名</text>
+<text x="980" y="238" font-size="14" fill="currentColor" font-weight="400" text-anchor="middle">（硬件配置空间里不存厂商字符串）</text>
+<line x1="275" y1="254" x2="275" y2="344" stroke="#2563eb" stroke-width="2"/>
+<line x1="610" y1="254" x2="610" y2="344" stroke="#7c3aed" stroke-width="2"/>
+<line x1="980" y1="254" x2="980" y2="344" stroke="#d97706" stroke-width="2"/>
+<line x1="275" y1="276" x2="940" y2="276" stroke="#2563eb" stroke-width="2" stroke-dasharray="6 4"/>
+<line x1="940" y1="276" x2="940" y2="344" stroke="#2563eb" stroke-width="2" stroke-dasharray="6 4"/>
+<line x1="610" y1="294" x2="960" y2="294" stroke="#7c3aed" stroke-width="2" stroke-dasharray="6 4"/>
+<line x1="960" y1="294" x2="960" y2="344" stroke="#7c3aed" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="50" y="332" font-size="18" fill="currentColor" font-weight="700" text-anchor="start">2. 三类只读工具视图</text>
+<rect x="50" y="344" width="350" height="208" rx="6" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="2"/>
+<text x="225" y="372" font-size="18" fill="#0d9488" font-weight="700" text-anchor="middle">工具 ①：setpci（原始寄存器）</text>
+<text x="225" y="400" font-size="14.5" fill="currentColor" font-weight="700" text-anchor="middle">setpci -s 0000:62:00.0 10.l</text>
+<text x="225" y="428" font-size="14.5" fill="currentColor" font-weight="400" text-anchor="middle">输出：f4000004（小端原始 DWORD）</text>
+<text x="225" y="456" font-size="14" fill="currentColor" font-weight="400" text-anchor="middle">强项：按偏移精核原始比特位</text>
+<text x="225" y="484" font-size="14" fill="#b91c1c" font-weight="700" text-anchor="middle">局限：单读 10.l 看不出 16 KB 长度</text>
+<text x="225" y="512" font-size="13.5" fill="#2563eb" font-weight="700" text-anchor="middle">仅靠：真源 A（硬件配置空间）</text>
+<text x="225" y="538" font-size="13.5" fill="#b91c1c" font-weight="700" text-anchor="middle">红线：只读！严禁对在用 BAR 写全 1</text>
+<rect x="425" y="344" width="350" height="208" rx="6" fill="#7c3aed" fill-opacity="0.12" stroke="#7c3aed" stroke-width="2"/>
+<text x="600" y="372" font-size="18" fill="#7c3aed" font-weight="700" text-anchor="middle">工具 ②：sysfs resource（内核账本）</text>
+<text x="600" y="400" font-size="14.5" fill="currentColor" font-weight="700" text-anchor="middle">cat .../0000:62:00.0/resource</text>
+<text x="600" y="428" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">第 1 行：0xf4000000 0xf4003fff 0x140204</text>
+<text x="600" y="456" font-size="14" fill="currentColor" font-weight="400" text-anchor="middle">第 2 行：全 0（被 64 位 BAR0 占用）</text>
+<text x="600" y="484" font-size="14" fill="#15803d" font-weight="700" text-anchor="middle">强项：end-start+1 = 0x4000（16 KB）</text>
+<text x="600" y="512" font-size="13.5" fill="#7c3aed" font-weight="700" text-anchor="middle">仅靠：真源 B（resource_show 导出）</text>
+<text x="600" y="538" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">局限：不是 4 KB 配置空间原始转储</text>
+<rect x="800" y="344" width="350" height="208" rx="6" fill="#2563eb" fill-opacity="0.12" stroke="#2563eb" stroke-width="2"/>
+<text x="975" y="372" font-size="18" fill="#2563eb" font-weight="700" text-anchor="middle">工具 ③：lspci -D -nnvv（全景解码）</text>
+<text x="975" y="400" font-size="14.5" fill="currentColor" font-weight="700" text-anchor="middle">lspci -D -s 0000:62:00.0 -nnvv</text>
+<text x="975" y="428" font-size="14" fill="currentColor" font-weight="400" text-anchor="middle">汇总：身份 + Control + Region 0 + Cap</text>
+<text x="975" y="456" font-size="14" fill="#2563eb" font-weight="700" text-anchor="middle">同时汇合：真源 A + 真源 B + 真源 C</text>
+<text x="975" y="484" font-size="14" fill="#15803d" font-weight="700" text-anchor="middle">强项：一屏看全配置、大小与驱动名</text>
+<text x="975" y="512" font-size="13.5" fill="#d97706" font-weight="700" text-anchor="middle">注意：多域主机必加 -D 与完整 Domain</text>
+<text x="975" y="538" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">局限：不能证明业务 DMA 已成功</text>
+<rect x="50" y="578" width="1100" height="116" rx="6" fill="#15803d" fill-opacity="0.11" stroke="#15803d" stroke-width="2"/>
+<text x="600" y="610" font-size="18.5" fill="#15803d" font-weight="700" text-anchor="middle">主实例 0000:62:00.0 交叉闭环验证（三份输出同时对上才算扎实）</text>
+<text x="600" y="642" font-size="15" fill="currentColor" font-weight="700" text-anchor="middle">身份闭环：setpci 00.l = 56781234（小端）  →  lspci 首行 [1234:5678]  →  sysfs vendor/device</text>
+<text x="600" y="672" font-size="14.5" fill="currentColor" font-weight="700" text-anchor="middle">BAR0 闭环：setpci 10.l = f4000004（清低4位得0xf4000000）  →  resource 行0 [0xf4000000..0xf4003fff]  →  lspci Region 0 [size=16K]</text>
+</svg>
