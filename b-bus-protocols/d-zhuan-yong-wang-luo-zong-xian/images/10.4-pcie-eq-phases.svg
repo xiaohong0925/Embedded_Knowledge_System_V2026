@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 1040" role="img" style="max-width:1280px;width:100%">
+<title>Gen4/5 链路均衡训练 Phase 0～3 双向握手</title>
+<text x="640" y="44" font-size="25" fill="currentColor" font-weight="700" text-anchor="middle">Gen4/5 链路均衡训练：Phase 0～3 双向握手（LTSSM Recovery 内完成）</text>
+<text x="640" y="78" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">统一实例：Root Port 0000:60:02.0（RC）→ Gen4 x4 FPGA 采集卡 0000:63:00.0（EP）；产物是每 Lane 选定的 TX Preset（P0~P10）</text>
+<rect x="25" y="112" width="250" height="734" rx="6" fill="#2563eb" fill-opacity="0.1" stroke="#2563eb" stroke-width="2"/>
+<text x="150.0" y="146" font-size="19" fill="#2563eb" font-weight="700" text-anchor="middle">Root Port（RC）</text>
+<text x="150.0" y="174" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0000:60:02.0</text>
+<text x="150.0" y="200" font-size="14" fill="currentColor" font-weight="400" text-anchor="middle">主板 CPU 侧端口</text>
+<line x1="43" y1="218" x2="257" y2="218" stroke="#2563eb" stroke-width="1"/>
+<text x="42" y="246" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">LnkCap: 16.0GT/s, x4</text>
+<text x="42" y="270" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">LnkCtl2: Target 16.0GT/s</text>
+<text x="42" y="294" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">Phase 0：广播初始 Preset</text>
+<text x="42" y="318" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">Phase 2：被 EP 指挥调 TX</text>
+<text x="42" y="342" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">Phase 3：当“眼睛”评估 EP</text>
+<rect x="37" y="380" width="226" height="112" rx="6" fill="#b91c1c" fill-opacity="0.12" stroke="#b91c1c" stroke-width="2"/>
+<text x="150.0" y="406" font-size="14.5" fill="#b91c1c" font-weight="700" text-anchor="middle">本例失败点</text>
+<text x="150.0" y="430" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">RC 的 RX 眼图不达标</text>
+<text x="150.0" y="452" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">＝ 采集卡 TX → RC RX</text>
+<text x="150.0" y="474" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">方向信道超预算</text>
+<rect x="37" y="516" width="226" height="108" rx="6" fill="#475569" fill-opacity="0.1" stroke="#475569" stroke-width="2"/>
+<text x="150.0" y="542" font-size="14" fill="#475569" font-weight="700" text-anchor="middle">RC 的 RX 端</text>
+<text x="150.0" y="568" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">接收采集卡发来的信号</text>
+<text x="150.0" y="592" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">眼图闭合 → 判 Phase 3 失败</text>
+<text x="150.0" y="672" font-size="13" fill="#475569" font-weight="400" text-anchor="middle">TS1/TS2 序列贯穿四个 Phase</text>
+<text x="150.0" y="696" font-size="13" fill="#475569" font-weight="400" text-anchor="middle">训练失败 → 退回 8.0 GT/s 重训</text>
+<text x="150.0" y="752" font-size="13.5" fill="currentColor" font-weight="700" text-anchor="middle">LnkSta2（RC 侧记录）</text>
+<text x="150.0" y="776" font-size="13" fill="#b91c1c" font-weight="400" text-anchor="middle">EqualizationComplete-</text>
+<text x="150.0" y="798" font-size="13" fill="#b91c1c" font-weight="400" text-anchor="middle">Phase1+ Phase2+ Phase3-</text>
+<rect x="1005" y="112" width="250" height="734" rx="6" fill="#0d9488" fill-opacity="0.1" stroke="#0d9488" stroke-width="2"/>
+<text x="1130.0" y="146" font-size="19" fill="#0d9488" font-weight="700" text-anchor="middle">Endpoint（EP）</text>
+<text x="1130.0" y="174" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">0000:63:00.0</text>
+<text x="1130.0" y="200" font-size="14" fill="currentColor" font-weight="400" text-anchor="middle">Gen4 x4 FPGA 采集卡</text>
+<line x1="1023" y1="218" x2="1237" y2="218" stroke="#0d9488" stroke-width="1"/>
+<text x="1022" y="246" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">LnkCap: 16.0GT/s, x4</text>
+<text x="1022" y="270" font-size="13.5" fill="#b91c1c" font-weight="400" text-anchor="start">LnkSta2: EqualizationPhase3-</text>
+<text x="1022" y="294" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">Phase 0：按 RC 的 Preset 起步</text>
+<text x="1022" y="318" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">Phase 2：当“眼睛”评估 RC</text>
+<text x="1022" y="342" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">Phase 3：被 RC 指挥调 TX</text>
+<rect x="1017" y="380" width="226" height="112" rx="6" fill="#b91c1c" fill-opacity="0.12" stroke="#b91c1c" stroke-width="2"/>
+<text x="1130.0" y="406" font-size="14.5" fill="#b91c1c" font-weight="700" text-anchor="middle">本例失败点</text>
+<text x="1130.0" y="430" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">采集卡 TX 端 Preset</text>
+<text x="1130.0" y="452" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">换了一组又一组</text>
+<text x="1130.0" y="474" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">仍补不回这段信道损耗</text>
+<rect x="1017" y="516" width="226" height="108" rx="6" fill="#475569" fill-opacity="0.1" stroke="#475569" stroke-width="2"/>
+<text x="1130.0" y="542" font-size="14" fill="#475569" font-weight="700" text-anchor="middle">EP 的 TX 端</text>
+<text x="1130.0" y="568" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">发送方向是 EP → RC</text>
+<text x="1130.0" y="592" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">这条链路的预算已见底</text>
+<text x="1130.0" y="672" font-size="13" fill="#475569" font-weight="400" text-anchor="middle">被调的是发送端 Preset</text>
+<text x="1130.0" y="696" font-size="13" fill="#475569" font-weight="400" text-anchor="middle">（P0~P10 逐组试）</text>
+<text x="1130.0" y="752" font-size="13.5" fill="currentColor" font-weight="700" text-anchor="middle">LnkSta2（EP 侧记录）</text>
+<text x="1130.0" y="776" font-size="13" fill="#b91c1c" font-weight="400" text-anchor="middle">EqualizationComplete-</text>
+<text x="1130.0" y="798" font-size="13" fill="#b91c1c" font-weight="400" text-anchor="middle">Phase1+ Phase2+ Phase3-</text>
+<rect x="295" y="112" width="690" height="176" rx="6" fill="#2563eb" fill-opacity="0.08" stroke="#2563eb" stroke-width="2"/>
+<text x="313" y="144" font-size="17" fill="#2563eb" font-weight="700" text-anchor="start">Phase 0：RC 广播初始 Preset（P0~P10），EP 按此起步</text>
+<text x="313" y="168" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">RC 在 TS1 序列里带上初始 Preset（例：P4），EP 的发送端先按这组参数发</text>
+<text x="313" y="189" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">此刻双方都还没评估眼图，目标只是“先能通上话”</text>
+<text x="640.0" y="232" font-size="13" fill="#2563eb" font-weight="700" text-anchor="middle">TS1（初始 Preset）  RC TX → EP RX</text>
+<line x1="307" y1="244" x2="973" y2="244" stroke="#2563eb" stroke-width="3"/>
+<polygon points="973.0,244.0 961.3,249.7 961.3,238.3" fill="#2563eb"/>
+<rect x="295" y="298" width="690" height="176" rx="6" fill="#475569" fill-opacity="0.08" stroke="#475569" stroke-width="2"/>
+<text x="313" y="330" font-size="17" fill="#475569" font-weight="700" text-anchor="start">Phase 1：双方交换 TS1，各自粗调 RX，建立基础链路</text>
+<text x="313" y="354" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">两端收敛 CDR/DFE 把接收端调通；目标是“能通”，不追求眼图最优</text>
+<text x="313" y="375" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">软件可见：LnkSta2 的 EqualizationPhase1+（本例通过）</text>
+<text x="640.0" y="418" font-size="13" fill="#475569" font-weight="700" text-anchor="middle">TS1 双向交换  RC TX → EP RX</text>
+<line x1="307" y1="430" x2="973" y2="430" stroke="#475569" stroke-width="3"/>
+<polygon points="973.0,430.0 961.3,435.7 961.3,424.3" fill="#475569"/>
+<text x="640.0" y="446" font-size="13" fill="#475569" font-weight="700" text-anchor="middle">TS1 双向交换  EP TX → RC RX</text>
+<line x1="973" y1="458" x2="307" y2="458" stroke="#475569" stroke-width="3"/>
+<polygon points="307.0,458.0 318.7,452.3 318.7,463.7" fill="#475569"/>
+<rect x="295" y="484" width="690" height="176" rx="6" fill="#d97706" fill-opacity="0.08" stroke="#d97706" stroke-width="2"/>
+<text x="313" y="516" font-size="17" fill="#d97706" font-weight="700" text-anchor="start">Phase 2：EP 当“眼睛”，评估 RC 发来的眼图 → 请求 RC 调 TX Preset</text>
+<text x="313" y="540" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">EP 测量 RC 方向的 RX 眼图，请求 RC 换 Preset（“换 P7 发一次我看看”），直到眼图最优</text>
+<text x="313" y="561" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">被调的是下链路 RC TX → EP RX；软件可见：EqualizationPhase2+（本例通过）</text>
+<text x="640.0" y="604" font-size="13" fill="#d97706" font-weight="700" text-anchor="middle">请求 Preset（EP → RC）</text>
+<line x1="973" y1="616" x2="307" y2="616" stroke="#d97706" stroke-width="3" stroke-dasharray="6 4"/>
+<polygon points="307.0,616.0 318.7,610.3 318.7,621.7" fill="#d97706"/>
+<text x="640.0" y="632" font-size="13" fill="#2563eb" font-weight="700" text-anchor="middle">按新 Preset 重发（RC → EP）</text>
+<line x1="307" y1="644" x2="973" y2="644" stroke="#2563eb" stroke-width="3"/>
+<polygon points="973.0,644.0 961.3,649.7 961.3,638.3" fill="#2563eb"/>
+<rect x="295" y="670" width="690" height="176" rx="6" fill="#b91c1c" fill-opacity="0.1" stroke="#b91c1c" stroke-width="2"/>
+<text x="313" y="702" font-size="17" fill="#b91c1c" font-weight="700" text-anchor="start">Phase 3 [FAIL]：RC 当“眼睛”，评估 EP 发来的眼图 → 请求 EP 调 TX Preset</text>
+<text x="313" y="726" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">角色互换：RC 测量 EP 方向的 RX 眼图，指挥 EP 的发送端 Preset</text>
+<text x="313" y="747" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">本例：采集卡 TX → 主板 RC RX 方向眼图始终不达标，训练卡在这一段</text>
+<text x="640.0" y="790" font-size="13" fill="#d97706" font-weight="700" text-anchor="middle">请求 Preset（RC → EP）</text>
+<line x1="307" y1="802" x2="973" y2="802" stroke="#d97706" stroke-width="3"/>
+<polygon points="973.0,802.0 961.3,807.7 961.3,796.3" fill="#d97706"/>
+<text x="640.0" y="818" font-size="13" fill="#b91c1c" font-weight="700" text-anchor="middle">EP 按新 Preset 重发（EP → RC）：眼图仍不达标</text>
+<line x1="973" y1="830" x2="307" y2="830" stroke="#b91c1c" stroke-width="3"/>
+<polygon points="307.0,830.0 318.7,824.3 318.7,835.7" fill="#b91c1c"/>
+<rect x="25" y="866" width="1230" height="96" rx="6" fill="#b91c1c" fill-opacity="0.1" stroke="#b91c1c" stroke-width="2"/>
+<text x="640" y="896" font-size="17" fill="#b91c1c" font-weight="700" text-anchor="middle">结论：Phase 3 失败 ＝ 采集卡 TX → 主板 RC RX 方向信道不达标，训练卡在这一段</text>
+<text x="640" y="922" font-size="14" fill="currentColor" font-weight="400" text-anchor="middle">后果：LnkSta2 记 EqualizationComplete- / EqualizationPhase3-，双方退回 8.0 GT/s 重新训练</text>
+<text x="640" y="946" font-size="14" fill="currentColor" font-weight="400" text-anchor="middle">软件只能从 LnkSta2 的四个位 + AER 计数 + dmesg 日志反推卡在哪一段；单看 LnkSta 只会得到“降速了”</text>
+<text x="640" y="992" font-size="13.5" fill="#475569" font-weight="400" text-anchor="middle">读法：左栏 RC、右栏 EP，中间四条泳道按时间自上而下；箭头方向表示该 Phase 里谁在指挥谁、谁在被调整。</text>
+<text x="640" y="1016" font-size="13.5" fill="#475569" font-weight="400" text-anchor="middle">preset ＝ Gen3+ 标准化的 11 组发送端均衡参数（P0~P10），即 FFE 在 PCIe 里的具体形态；机制底座见 B-F.16.1。</text>
+</svg>

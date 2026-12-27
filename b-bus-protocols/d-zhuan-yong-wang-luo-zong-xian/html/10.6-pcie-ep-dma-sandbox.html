@@ -1,0 +1,736 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PCIe EP 卡 BAR 访问与 DMA 驱动沙盘</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:#ffffff;--panel:#f6f8fa;--panel2:#eef2f7;--text:#1f2328;--muted:#57606a;--line:#cbd5e1;
+  --blue:#2563eb;--blue-bg:#dbeafe;--blue-border:#60a5fa;
+  --teal:#0d9488;--teal-bg:#ccfbf1;--teal-border:#2dd4bf;
+  --amber:#d97706;--amber-bg:#fef3c7;--amber-border:#fbbf24;
+  --purple:#7c3aed;--purple-bg:#ede9fe;--purple-border:#a78bfa;
+  --green:#15803d;--green-bg:#dcfce7;--green-border:#4ade80;
+  --red:#b91c1c;--red-bg:#fee2e2;--red-border:#f87171;
+  --slate:#475569;--slate-bg:#e2e8f0;--slate-border:#94a3b8;
+}
+@media(prefers-color-scheme:dark){
+  :root{
+    --bg:#0d1117;--panel:#161b22;--panel2:#1f2733;--text:#e6edf3;--muted:#8b949e;--line:#30363d;
+    --blue:#58a6ff;--blue-bg:#13233a;--blue-border:#1f6feb;
+    --teal:#2dd4bf;--teal-bg:#0f2e2b;--teal-border:#14b8a6;
+    --amber:#e3b341;--amber-bg:#34260f;--amber-border:#9e6a03;
+    --purple:#bc8cff;--purple-bg:#271c3a;--purple-border:#8957e5;
+    --green:#56d364;--green-bg:#122d1f;--green-border:#238636;
+    --red:#ff7b72;--red-bg:#381619;--red-border:#f85149;
+    --slate:#9aa7b4;--slate-bg:#1f2733;--slate-border:#4a5568;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;padding:10px 16px 10px;background:var(--bg);color:var(--text);
+  font:13px/1.5 system-ui,"Microsoft YaHei","Segoe UI",sans-serif}
+h1{margin:0 0 2px;font-size:16px;line-height:1.4}
+.sub{margin:0 0 7px;font-size:12px;color:var(--muted)}
+.sub code,.foot code,.why code,.c-cmd code,.cmd code{font-family:ui-monospace,Consolas,monospace;background:var(--panel2);padding:0 4px;border-radius:3px}
+button{font:inherit;cursor:pointer}
+.bar{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-bottom:6px}
+.bar-label{font-size:12px;font-weight:700;color:var(--muted)}
+.preset{border:1px solid var(--line);background:var(--panel);color:var(--text);
+  padding:3px 9px;border-radius:6px;font-size:12px;font-weight:600}
+.preset:hover{border-color:var(--blue-border)}
+.preset.active{background:var(--blue);color:#fff;border-color:var(--blue)}
+.preset.fault.active{background:var(--red);border-color:var(--red)}
+.explain{border-radius:7px;border-left:4px solid var(--blue);background:var(--blue-bg);padding:7px 11px;margin-bottom:7px}
+.explain .e-title{font-weight:700;font-size:13px;margin-bottom:1px}
+.explain .e-desc{font-size:12.5px}
+.explain.fault{border-left-color:var(--red);background:var(--red-bg)}
+.tabs{display:flex;gap:5px;margin-bottom:6px}
+.tab{border:1px solid var(--line);background:var(--bg);color:var(--muted);padding:3px 10px;border-radius:6px;font-size:12.5px;font-weight:600}
+.tab.on{background:var(--purple-bg);border-color:var(--purple-border);color:var(--purple)}
+.ctl{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-bottom:6px}
+.ctl-label{font-size:12px;font-weight:700;color:var(--muted)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{border:0;border-right:1px solid var(--line);background:var(--bg);color:var(--text);
+  padding:3px 9px;font-size:12px;font-weight:600}
+.seg button:last-child{border-right:0}
+.seg button:hover{color:var(--blue)}
+.seg button.on{background:var(--blue);color:#fff}
+.ctrl{border:1px solid var(--line);background:var(--bg);color:var(--text);padding:3px 9px;border-radius:5px;font-size:12px;font-weight:600}
+.ctrl:hover{border-color:var(--blue);color:var(--blue)}
+.ctrl.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+.chip{border:1px solid var(--line);background:var(--bg);color:var(--muted);padding:2px 8px;border-radius:99px;font-size:11.5px}
+.chip.done{background:var(--green-bg);border-color:var(--green-border);color:var(--green)}
+.chip.on{background:var(--blue-bg);border-color:var(--blue);color:var(--blue);font-weight:700}
+.chip.bad{background:var(--red-bg);border-color:var(--red-border);color:var(--red);font-weight:700}
+.card{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:8px 10px;margin-bottom:7px}
+.card h3{margin:0 0 5px;font-size:13px;display:flex;justify-content:space-between;align-items:center;gap:6px}
+.badge{display:inline-block;padding:1px 7px;border-radius:99px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.b-blue{background:var(--blue-bg);color:var(--blue);border:1px solid var(--blue-border)}
+.b-teal{background:var(--teal-bg);color:var(--teal);border:1px solid var(--teal-border)}
+.b-amber{background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber-border)}
+.b-purple{background:var(--purple-bg);color:var(--purple);border:1px solid var(--purple-border)}
+.b-green{background:var(--green-bg);color:var(--green);border:1px solid var(--green-border)}
+.b-red{background:var(--red-bg);color:var(--red);border:1px solid var(--red-border)}
+.b-slate{background:var(--slate-bg);color:var(--slate);border:1px solid var(--slate-border)}
+#cv{display:block;width:100%;max-width:900px;height:auto;margin:0 auto}
+#cv .node rect{fill-opacity:.08;stroke-width:1.5}
+#cv .node.on rect{fill-opacity:.2;stroke-width:2.6}
+#cv .node text{fill:var(--text);font-size:11.5px}
+#cv .node .h{font-weight:700;font-size:12px}
+#cv .flow{fill:none;stroke-width:2.6;opacity:.2;transition:opacity .18s}
+#cv .flow.on{opacity:1}
+#cv .flow.bad{stroke-dasharray:7 5}
+#cv .lab{font-size:10.5px;fill:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:3px;font-size:11.5px;color:var(--muted)}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:4px}
+.regs{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.reg{border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:4px 7px}
+.reg .rn{display:block;font-size:11px;color:var(--muted);font-family:ui-monospace,Consolas,monospace}
+.reg .rv{display:block;font-size:13px;font-weight:700;font-family:ui-monospace,Consolas,monospace}
+.reg .rh{display:block;font-size:11px;color:var(--muted)}
+.reg.chg{border-color:var(--amber-border);background:var(--amber-bg)}
+.reg.chg .rv{color:var(--amber)}
+.own{display:flex;gap:8px;align-items:baseline;border:1px solid var(--line);border-left:4px solid var(--teal);
+  background:var(--bg);border-radius:6px;padding:5px 9px;margin-top:6px;font-size:12.5px}
+.own .k{flex:none;font-weight:700;color:var(--muted)}
+.own.bad{border-left-color:var(--red);background:var(--red-bg)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:start;margin-bottom:7px}
+.grid .card{margin-bottom:0}
+pre{margin:4px 0 0;padding:6px 8px;border:1px solid var(--line);background:var(--bg);border-radius:6px;
+  font-family:ui-monospace,Consolas,monospace;font-size:11.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.tree{margin:0;padding-left:18px;font-size:12.5px;line-height:1.6}
+.tree li{margin-bottom:2px}
+.tree code,.cmd code{font-family:ui-monospace,Consolas,monospace;background:var(--panel2);padding:0 3px;border-radius:3px}
+.verdict{display:flex;align-items:flex-start;gap:8px;border:1.5px solid var(--line);background:var(--bg);
+  border-radius:7px;padding:6px 10px;margin-bottom:7px;font-size:12.5px;font-weight:700;color:var(--muted)}
+.verdict.ok{border-color:var(--green-border);background:var(--green-bg);color:var(--green)}
+.verdict.warn{border-color:var(--amber-border);background:var(--amber-bg);color:var(--amber)}
+.verdict.fail{border-color:var(--red-border);background:var(--red-bg);color:var(--red)}
+.verdict .v-note{font-weight:400;font-size:12px;margin-top:2px;color:var(--text)}
+table.cmp{width:100%;border-collapse:collapse;font-size:11.5px}
+table.cmp th,table.cmp td{border:1px solid var(--line);padding:3px 6px;text-align:left;vertical-align:top}
+table.cmp th{background:var(--panel2);font-weight:700;white-space:nowrap}
+table.cmp td code{font-family:ui-monospace,Consolas,monospace;background:var(--panel2);padding:0 3px;border-radius:3px}
+table.cmp tr.hl td{background:var(--amber-bg)}
+table.cmp tr.hl td:first-child{font-weight:700;color:var(--amber)}
+.foot{font-size:11.5px;color:var(--muted);line-height:1.5;margin-top:6px}
+.hidden{display:none}
+noscript{display:block;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:10px 12px;margin-top:8px;font-size:13px}
+noscript p{margin:6px 0}
+@media(prefers-color-scheme:dark){
+  .preset.active,.seg button.on,.ctrl.primary{color:#0d1117}
+}
+</style>
+</head>
+<body>
+
+<h1>PCIe EP 卡 BAR 访问与 DMA 驱动沙盘</h1>
+<p class="sub">统一实例：<code>0000:01:00.0</code>（FPGA PCIe EP 卡，BAR0 64 KB 映射在 <code>0xf4000000</code>，ID 魔数 <code>0xCAED0001</code>）。模式 A 逐帧推演“正常闭环 + 三类典型故障”的数据流、寄存器实值与 Cache 所有权；模式 B 演练联调四类分水岭与 QEMU <code>edu</code> 对照。</p>
+
+<div class="tabs" id="modes">
+  <button class="tab on" type="button" data-act="mode" data-v="A">模式 A：DMA 数据流与故障演练</button>
+  <button class="tab" type="button" data-act="mode" data-v="B">模式 B：联调四类分水岭 &amp; QEMU edu 对照</button>
+</div>
+
+<!-- ================= 模式 A ================= -->
+<div id="panel-A">
+  <div class="bar" id="presets-A"></div>
+  <div class="ctl" id="ctl-A"></div>
+
+  <div class="explain" id="explain-A" aria-live="polite">
+    <div class="e-title" id="eA-title">—</div>
+    <div class="e-desc" id="eA-desc">—</div>
+  </div>
+
+  <section class="card">
+    <h3><span>数据流画布：CPU / 驱动 → 主存 → RC → FPGA EP 硬核</span>
+      <span class="badge b-slate" id="bm-A">Command.BusMaster+ —</span></h3>
+    <svg id="cv" viewBox="0 0 900 210" role="img" aria-label="PCIe EP 卡 DMA 数据流画布">
+      <defs>
+        <marker id="ah-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+          <path d="M0,0 L10,5 L0,10 z" style="fill:var(--blue)"/></marker>
+        <marker id="ah-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+          <path d="M0,0 L10,5 L0,10 z" style="fill:var(--purple)"/></marker>
+        <marker id="ah-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+          <path d="M0,0 L10,5 L0,10 z" style="fill:var(--green)"/></marker>
+        <marker id="ah-slate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+          <path d="M0,0 L10,5 L0,10 z" style="fill:var(--slate)"/></marker>
+        <marker id="ah-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+          <path d="M0,0 L10,5 L0,10 z" style="fill:var(--red)"/></marker>
+      </defs>
+
+      <g class="node" id="n-cpu">
+        <rect x="8" y="10" width="180" height="105" rx="6" style="fill:var(--blue);stroke:var(--blue)"/>
+        <text x="18" y="30" class="h">CPU / 内核驱动</text>
+        <text x="18" y="49">readl / writel（MMIO）</text>
+        <text x="18" y="66">dma_map / dma_unmap</text>
+        <text x="18" y="83">ep_irq_handler()</text>
+        <text x="18" y="100">wait_for_completion</text>
+      </g>
+
+      <g class="node" id="n-rc">
+        <rect x="240" y="32" width="105" height="58" rx="6" style="fill:var(--slate);stroke:var(--slate)"/>
+        <text x="250" y="53" class="h">Root Complex</text>
+        <text x="250" y="71">Gen3/4 x4 链路</text>
+        <text x="250" y="86">TLP 转发</text>
+      </g>
+
+      <g class="node" id="n-ep">
+        <rect x="400" y="6" width="490" height="116" rx="6" style="fill:var(--teal);stroke:var(--teal)"/>
+        <text x="410" y="22" class="h">FPGA EP 硬核（0000:01:00.0）</text>
+      </g>
+      <g class="node" id="n-bar0">
+        <rect x="410" y="30" width="470" height="42" rx="5" style="fill:var(--teal);stroke:var(--teal)"/>
+        <text x="420" y="48" class="h">BAR0 寄存器窗口（0xf4000000）</text>
+        <text x="420" y="64">ID / CTRL / STATUS / IRQ_STATUS / DESC_LO</text>
+      </g>
+      <g class="node" id="n-msix">
+        <rect x="410" y="78" width="225" height="38" rx="5" style="fill:var(--purple);stroke:var(--purple)"/>
+        <text x="420" y="94" class="h">MSI-X 发生器</text>
+        <text x="420" y="109">向量 0 完成 / 向量 1 错误</text>
+      </g>
+      <g class="node" id="n-dma">
+        <rect x="645" y="78" width="235" height="38" rx="5" style="fill:var(--green);stroke:var(--green)"/>
+        <text x="655" y="94" class="h">DMA 引擎 + 卡内 DDR</text>
+        <text x="655" y="109">凭 BusMaster+ 发 MRd / MWr</text>
+      </g>
+
+      <g class="node" id="n-mem">
+        <rect x="400" y="130" width="490" height="76" rx="6" style="fill:var(--slate);stroke:var(--slate)"/>
+        <text x="410" y="146" class="h">主机内存 DRAM</text>
+      </g>
+      <g class="node" id="n-ring">
+        <rect x="410" y="152" width="225" height="48" rx="5" style="fill:var(--purple);stroke:var(--purple)"/>
+        <text x="420" y="170" class="h">Coherent 描述符环 ring_dma</text>
+        <text x="420" y="187">64 项 × 16 B：CPU 写、EP 读</text>
+      </g>
+      <g class="node" id="n-data">
+        <rect x="645" y="152" width="235" height="48" rx="5" style="fill:var(--blue);stroke:var(--blue)"/>
+        <text x="655" y="170" class="h">Streaming 缓冲 data_dma</text>
+        <text x="655" y="187">4 KB：map / unmap 移交所有权</text>
+      </g>
+
+      <g class="node" id="n-stat">
+        <rect x="8" y="125" width="340" height="81" rx="6" style="fill:var(--slate);stroke:var(--slate)"/>
+        <text x="18" y="143" class="h">总线主控与 Cache 所有权</text>
+        <text x="18" y="161">Command.BusMaster+：<tspan id="bm-t">—</tspan></text>
+        <text x="18" y="179">data_dma：<tspan id="own-t">—</tspan></text>
+        <text x="18" y="197">ring_dma：一致性共享，无需 Cache 同步</text>
+      </g>
+
+      <polyline class="flow" id="f-mmio" points="188,48 400,46" style="stroke:var(--blue)" marker-end="url(#ah-blue)"/>
+      <polyline class="flow" id="f-msix" points="410,97 300,97 300,66 188,66" style="stroke:var(--purple)" marker-end="url(#ah-purple)"/>
+      <polyline class="flow" id="f-dma" points="762,116 762,152" style="stroke:var(--green)" marker-end="url(#ah-green)"/>
+      <polyline class="flow" id="f-mem" points="188,110 360,110 360,168 400,168" style="stroke:var(--slate)" marker-end="url(#ah-slate)"/>
+    </svg>
+    <div class="legend">
+      <span><i style="background:var(--blue)"></i>下行 MMIO 控制面</span>
+      <span><i style="background:var(--green)"></i>上行 DMA 数据面</span>
+      <span><i style="background:var(--purple)"></i>上行 MSI-X 中断面</span>
+      <span><i style="background:var(--slate)"></i>CPU 写主存（描述符 / 缓冲）</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <h3><span>寄存器实值（随步骤变化，橙色＝本步被改写）</span>
+      <span class="badge b-teal">readl / writel 实值</span></h3>
+    <div class="regs" id="regs-A"></div>
+    <div class="own" id="own-A"><span class="k">Cache 所有权</span><span class="v" id="own-v">—</span></div>
+  </section>
+
+  <div class="foot">
+    读法：点上方四个场景预设切换故障形态，再点「播放 / 单步 / 重置」逐帧推演；画布上高亮的连线是这一步真正在动的通路，
+    右侧五个寄存器是这一步之后的实值（橙色框＝本步被改写）。寄存器偏移、魔数与描述符格式取自本节教学实例（通行结构，不绑定厂商）；
+    QEMU <code>edu</code> 的寄存器与 28 位 mask 取自 QEMU <code>hw/misc/edu.c</code>。
+  </div>
+</div>
+
+<!-- ================= 模式 B ================= -->
+<div id="panel-B" class="hidden">
+  <div class="bar" id="presets-B"></div>
+
+  <div class="explain fault" id="explain-B" aria-live="polite">
+    <div class="e-title" id="eB-title">—</div>
+    <div class="e-desc" id="eB-desc">—</div>
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <h3><span>定位树（按顺序排查，不要跳步）</span><span class="badge b-amber">排查顺序</span></h3>
+      <ol class="tree" id="tree-B"></ol>
+    </section>
+    <section class="card">
+      <h3><span>关键命令与判据</span><span class="badge b-slate">先看证据再改代码</span></h3>
+      <pre id="cmd-B"></pre>
+      <div class="cmd" id="judge-B" style="font-size:12.5px;margin-top:5px"></div>
+    </section>
+  </div>
+
+  <div class="verdict fail" id="verdict-B">—</div>
+
+  <section class="card">
+    <h3><span>教学 FPGA EP 卡 vs QEMU edu（1234:11e8）</span><span class="badge b-amber">无硬件后备路径</span></h3>
+    <table class="cmp">
+      <thead>
+        <tr><th>维度</th><th>教学 FPGA EP 卡（0000:01:00.0）</th><th>QEMU edu（1234:11e8）</th></tr>
+      </thead>
+      <tbody>
+        <tr class="hl"><td>ID 寄存器</td><td><code>0x00</code> 读回 <code>0xCAED0001</code>（探活分水岭）</td><td><code>0x00</code> 读回 <code>0x010000ed</code>（版本号兼探活）</td></tr>
+        <tr class="hl"><td>第二个寄存器</td><td><code>0x04</code> VERSION（FPGA 逻辑版本）</td><td><code>0x04</code> 写后按位取反：读回 <code>~写入值</code></td></tr>
+        <tr class="hl"><td>DMA 形态</td><td><code>0x20/0x24/0x28</code> 描述符环 + <code>CTRL</code> 门铃，64 项环</td><td><code>0x80..0x98</code> 单次 DMA（src / dst / cnt / cmd），没有环</td></tr>
+        <tr class="hl"><td>缓冲位置</td><td>卡内 DDR 缓冲（不在 BAR 窗口里）</td><td>BAR0 偏移 <code>0x40000</code> 处的 4 KB 缓冲</td></tr>
+        <tr class="hl"><td>DMA mask</td><td>64 位（<code>dma_set_mask_and_coherent</code>）</td><td>28 位：超出范围的总线地址被 clamp 截断</td></tr>
+        <tr><td>中断</td><td>MSI-X 2 向量（完成 / 错误）</td><td>MSI 1 向量：<code>0x24</code> 状态，<code>0x60</code> 触发 / <code>0x64</code> 清除</td></tr>
+        <tr><td>用途</td><td>真板联调，一切以原厂寄存器手册为准</td><td>无硬件后备：先把 map / 中断 / 门铃的手感练出来</td></tr>
+      </tbody>
+    </table>
+    <div class="foot">
+      对照要点：edu 的 ID 与本篇不同（<code>0x010000ed</code>），probe 的 ID 表与寄存器偏移要跟着改；edu 只有单次搬移、没有描述符环，
+      环逻辑仍须回真板验证；28 位 mask 意味着 DMA 缓冲必须落在低 256 MB。
+    </div>
+  </section>
+</div>
+
+<noscript>
+  <strong>本沙盘需要 JavaScript 才能交互；以下是完整文字版结论。</strong>
+
+  <p><strong>统一实例：</strong><code>0000:01:00.0</code>（FPGA PCIe EP 卡，Gen3/4 x4），BAR0 64 KB 寄存器窗口映射在 CPU 物理地址 <code>0xf4000000</code>，<code>0x00 ID</code> 读回 <code>0xCAED0001</code>；<code>0x08 CTRL</code>（Bit0 全局使能 / Bit1 DMA 门铃）、<code>0x0C STATUS</code>（Bit0 DMA 忙 / Bit1 完成，W1C）、<code>0x10 IRQ_STATUS</code>（挂起位，W1C）、<code>0x20/0x24 DESC_LO/HI</code>（描述符环总线地址）、<code>0x28 DESC_NUM</code>。</p>
+
+  <p><strong>模式 A · 正常闭环 6 步：</strong>① <code>dma_map_single(..., DMA_TO_DEVICE)</code> 做 Cache Clean、拿到 <code>data_dma</code>，数据所有权交给设备；② 写 Coherent 描述符 <code>ring[0]</code>（<code>cpu_to_le32</code> 小端）并执行 <code>dma_wmb()</code>；③ 写 <code>DESC_LO/HI/NUM</code> 环基址与 <code>CTRL_DMA_START</code> 门铃（Posted Write 触发硬件边沿逻辑）；④ EP DMA 引擎读 <code>ring[0]</code> 并向 <code>data_dma</code> 发上行 MRd TLP 搬运 4 KB；⑤ 搬运完成置位 <code>STATUS / IRQ_STATUS</code>，发 MSI-X 向量 0，<code>ep_irq_handler()</code> 读挂起位 → 写 1 清除 → <code>complete()</code>；⑥ <code>wait_for_completion_timeout()</code> 返回，<code>dma_unmap_single()</code> 回收所有权（反向传输时内部完成 Cache Invalidate）。</p>
+
+  <p><strong>模式 A · 故障 1（漏调 pci_set_master()）：</strong>BAR0 读写全正常（ID 读对、门铃写得进去），但配置空间 Command 的 BusMaster+ 没置位，RC 拒绝转发设备发的 TLP，DMA 引擎永远等不到数据，<code>wait_for_completion_timeout()</code> 超时。判据：<code>lspci -v</code> 的 Control 行 BusMaster+ 未置位；修复：补 <code>pci_set_master(pdev)</code>。</p>
+
+  <p><strong>模式 A · 故障 2（超时后直接 dma_unmap_single()）：</strong>硬件仍在搬运时回收内存，设备继续往已回收的地址写 → 踩内存 / IOMMU Fault / 数据错乱。正确顺序：写 <code>CTRL_DMA_ABORT</code>（bit2）中止硬件 → <code>readl(REG_STATUS)</code> 冲刷 Posted Write → 轮询 <code>STATUS.DMA_BUSY</code> 确认退出忙态 → <code>synchronize_irq()</code> → 最后才 <code>dma_unmap_single()</code>。</p>
+
+  <p><strong>模式 A · 故障 3（接收路径漏 Cache Invalidate）：</strong>反向传输（<code>DMA_FROM_DEVICE</code>）时 DMA 绕过 CPU Cache 直接写内存，驱动没做失效就读 <code>buf</code>，在 ARM64 等非一致平台上命中 L1/L2 旧 Cache Line，读到搬运前的旧数据。正确做法：<code>dma_unmap_single(..., DMA_FROM_DEVICE)</code> 本身完成失效，只想提前读就用 <code>dma_sync_single_for_cpu()</code>。</p>
+
+  <p><strong>模式 B · 四类分水岭：</strong>① 枚举失败（<code>lspci</code> 看不到卡）→ dmesg → REFCLK/PERST# 时序（10.4）→ LTSSM 卡哪个状态（10.1）→ 降速降宽度保底；② BAR 读回全 <code>0xFFFFFFFF</code> → <code>lspci -v</code> 看 Control 行 Mem+ → 全 1 是地址翻译（设备树 ranges / ATU，10.2），全 0 是 BAR 没分到地址，乱码是信号质量（10.4）；③ DMA 数据错 → 先验证单缓冲流式 DMA 最小路径 → 查 Cache 同步调用点（10.3）→ 查 DMA mask 与内存高度 → 怀疑描述符格式与 FPGA 位序（<code>cpu_to_le32</code>）；④ 性能减半 → <code>current_link_speed/width</code> 确认协商（10.1）→ 描述符环深度与单描述符长度 → MSI-X 向量与 CPU 亲和 → AER 计数排除物理层重传损耗（10.4）。</p>
+
+  <p><strong>模式 B · QEMU edu 对照：</strong><code>0x00</code> 读回 <code>0x010000ed</code>；<code>0x04</code> 写后按位取反；<code>0x80..0x98</code> 是单次 DMA 的 src / dst / cnt / cmd 寄存器（无描述符环）；卡内 4 KB 缓冲在 BAR0 偏移 <code>0x40000</code>；DMA mask 只有 28 位，超出范围的总线地址会被 clamp。先用 edu 把 map / 中断 / 门铃的手感练出来，再上真实板卡。</p>
+</noscript>
+
+<script>
+(function () {
+  "use strict";
+
+  var REG_NAMES = ["0x00 ID", "0x08 CTRL", "0x0C STATUS", "0x10 IRQ_STATUS", "0x20 DESC_LO"];
+  var REG_HINTS = ["只读魔数（探活）", "使能 / 门铃 / 中止", "Bit0 忙 / Bit1 完成", "挂起位（W1C）", "环总线地址低 32 位"];
+  var FLOWS = [
+    { id: "f-mmio", stroke: "var(--blue)", mark: "ah-blue" },
+    { id: "f-msix", stroke: "var(--purple)", mark: "ah-purple" },
+    { id: "f-dma", stroke: "var(--green)", mark: "ah-green" },
+    { id: "f-mem", stroke: "var(--slate)", mark: "ah-slate" }
+  ];
+
+  /* 寄存器实值顺序：ID / CTRL / STATUS / IRQ_STATUS / DESC_LO */
+  var SCEN = [
+    {
+      name: "① 正常闭环（6 步）", fault: false,
+      intro: "推荐产品路径：映射 → 填描述符 → 按门铃 → 搬运 → 中断 → 解映射。观察每一步谁在动、哪个寄存器被改写、data_dma 的所有权在谁手里。",
+      steps: [
+        { t: "映射数据缓冲", lane: "CPU", flows: ["f-mem"], boxes: ["n-cpu", "n-data"],
+          d: "dma_map_single(dev, buf, 4096, DMA_TO_DEVICE)：把 CPU 写过的 Cache Line 刷回内存（Cache Clean），拿到总线地址 data_dma。数据所有权此刻交给设备。",
+          regs: ["0xCAED0001", "0x00000001", "0x00000000", "0x00000000", "0x00000000"],
+          own: "设备所有（Cache Clean 已完成，CPU 不再直接改写）", tone: "dev", bm: "放行" },
+        { t: "填描述符 + 写屏障", lane: "CPU+内存", flows: ["f-mem"], boxes: ["n-cpu", "n-ring"],
+          d: "把 data_dma（低 32 位 + 高 32 位）、长度 4096 与方向标志按小端 cpu_to_le32 写进 Coherent 描述符 ring[0]，再执行 dma_wmb() 确保描述符先对设备可见。一致性内存不需要 Cache 同步。",
+          regs: ["0xCAED0001", "0x00000001", "0x00000000", "0x00000000", "0x00000000"],
+          own: "设备所有（ring_dma 归双方共享，data_dma 仍归设备）", tone: "dev", bm: "放行" },
+        { t: "写环基址 + 按门铃", lane: "CPU", flows: ["f-mmio"], boxes: ["n-cpu", "n-bar0"],
+          d: "writel() 把 ring_dma 与数量 1 写进 DESC_LO/HI/NUM，最后写 CTRL_ENABLE | CTRL_DMA_START：Posted Write，CPU 写完即返回并进入休眠；BAR0 看到位翻转触发硬件边沿逻辑。",
+          regs: ["0xCAED0001", "0x00000003", "0x00000000", "0x00000000", "0x1F2A3000"],
+          own: "设备所有（硬件即将开始搬运）", tone: "dev", bm: "放行" },
+        { t: "EP 读环并搬运 4 KB", lane: "EP 硬件", flows: ["f-dma"], boxes: ["n-dma", "n-ring", "n-data"],
+          d: "DMA 引擎凭 BusMaster+ 主动发 MRd TLP：先读 ring[0] 描述符，再向 data_dma 搬运 4 KB 到卡内 DDR。CPU 在 wait_for_completion_timeout() 里睡眠。",
+          regs: ["0xCAED0001", "0x00000003", "0x00000001", "0x00000000", "0x1F2A3000"],
+          own: "设备所有（搬运中，CPU 不可触碰 data_dma）", tone: "dev", bm: "放行" },
+        { t: "完成 + MSI-X + W1C", lane: "EP+CPU", flows: ["f-msix"], boxes: ["n-msix", "n-cpu", "n-bar0"],
+          d: "搬运完成：硬件置位 STATUS 完成位与 IRQ_STATUS，发 MSI-X 向量 0（4 B Posted Write TLP）。ep_irq_handler() 读挂起位 → 写 1 清除（W1C）→ complete()。",
+          regs: ["0xCAED0001", "0x00000003", "0x00000002", "0x00000002", "0x1F2A3000"],
+          own: "设备所有（等 unmap 回收）", tone: "dev", bm: "放行" },
+        { t: "等完成 + 解映射", lane: "CPU", flows: ["f-mem"], boxes: ["n-cpu", "n-data"],
+          d: "wait_for_completion_timeout() 返回，dma_unmap_single() 回收内存所有权。缓冲回到 CPU 手里，可再次填充或释放——闭环完成。",
+          regs: ["0xCAED0001", "0x00000001", "0x00000000", "0x00000000", "0x1F2A3000"],
+          own: "CPU 所有（可再次填充或释放）", tone: "cpu", bm: "放行" }
+      ]
+    },
+    {
+      name: "② 故障 1：漏调 pci_set_master()", fault: true,
+      intro: "典型现象：BAR0 读写一切正常（ID 读对、门铃写得进去），但 DMA 永远不动、等待超时。问题不在寄存器，而在配置空间的 BusMaster 位。",
+      steps: [
+        { t: "probe 正常：ID 读对", lane: "CPU", flows: ["f-mmio"], boxes: ["n-cpu", "n-bar0"],
+          d: "readl(bar0 + REG_ID) 读回 0xCAED0001：枚举、BAR 分配、地址翻译、映射四层全通。BAR0 读写一切正常——但配置空间 Command 的 BusMaster+ 没置位。",
+          regs: ["0xCAED0001", "0x00000001", "0x00000000", "0x00000000", "0x00000000"],
+          own: "尚未映射", tone: "dev", bm: "拦截" },
+        { t: "映射 + 填环 + 按门铃", lane: "CPU", flows: ["f-mem", "f-mmio"], boxes: ["n-cpu", "n-ring", "n-bar0"],
+          d: "dma_map_single → 填 ring[0] → 写 DESC_LO/HI/NUM → 按 CTRL 门铃：这一串 MMIO 写全部成功，寄存器读回值也都对，看不出任何异常。",
+          regs: ["0xCAED0001", "0x00000003", "0x00000000", "0x00000000", "0x1F2A3000"],
+          own: "设备所有（已映射，等待搬运）", tone: "dev", bm: "拦截" },
+        { t: "EP 发 TLP 被 RC 拦截", lane: "EP 硬件", flows: ["f-dma"], boxes: ["n-dma", "n-rc"], bad: true,
+          d: "【拦截】DMA 引擎想发 MRd TLP 读主机内存，但 Command 的 BusMaster+ 没置位：RC 拒绝转发设备发起的 TLP，设备端永远等不到数据。",
+          regs: ["0xCAED0001", "0x00000003", "0x00000001", "0x00000000", "0x1F2A3000"],
+          own: "设备所有（搬运从未真正发生）", tone: "bad", bm: "拦截" },
+        { t: "等待超时", lane: "CPU", flows: [], boxes: ["n-cpu"], bad: true,
+          d: "wait_for_completion_timeout() 返回 0：没有中断、没有完成位。BAR0 读写正常 + DMA 永不动，是漏调 pci_set_master() 的典型指纹。",
+          regs: ["0xCAED0001", "0x00000003", "0x00000001", "0x00000000", "0x1F2A3000"],
+          own: "设备所有（超时，硬件状态未知）", tone: "bad", bm: "拦截" },
+        { t: "定位与修复", lane: "CPU", flows: ["f-mmio"], boxes: ["n-cpu", "n-bar0", "n-rc"],
+          d: "lspci -v 看 Control 行的 BusMaster+ 是否置位 → 在 probe 里补 pci_set_master(pdev) → 重跑，STATUS 完成位与 MSI-X 立刻回来。",
+          regs: ["0xCAED0001", "0x00000003", "0x00000002", "0x00000002", "0x1F2A3000"],
+          own: "设备所有（放行后搬运恢复）", tone: "dev", bm: "放行" }
+      ]
+    },
+    {
+      name: "③ 故障 2：超时后直接 dma_unmap_single()", fault: true,
+      intro: "超时不是失败，是“硬件状态未知”。此时直接回收内存，等于把设备还在写的地址还给系统——这是 DMA 驱动最典型的踩内存红线。",
+      steps: [
+        { t: "正常启动，硬件搬运中", lane: "EP 硬件", flows: ["f-dma"], boxes: ["n-dma", "n-data"],
+          d: "前四步都正常：门铃已按，DMA 引擎正在向 data_dma 搬运 4 KB，STATUS 的 DMA 忙位为 1，CPU 在等待。",
+          regs: ["0xCAED0001", "0x00000003", "0x00000001", "0x00000000", "0x1F2A3000"],
+          own: "设备所有（搬运中）", tone: "dev", bm: "放行" },
+        { t: "等待超时", lane: "CPU", flows: [], boxes: ["n-cpu"], bad: true,
+          d: "wait_for_completion_timeout() 返回 0（搬运比预期慢，或中断丢了）。此刻硬件很可能还在搬运——不能想当然认为它停了。",
+          regs: ["0xCAED0001", "0x00000003", "0x00000001", "0x00000000", "0x1F2A3000"],
+          own: "设备所有（硬件状态未知）", tone: "bad", bm: "放行" },
+        { t: "【红线】直接 unmap", lane: "CPU", flows: ["f-mem"], boxes: ["n-cpu", "n-data"], bad: true,
+          d: "【红线】直接 dma_unmap_single()：内存被回收甚至复用，而 EP 还在往 data_dma 写 → 踩内存 / IOMMU Fault / 数据错乱，且故障现场随机难复现。",
+          regs: ["0xCAED0001", "0x00000003", "0x00000001", "0x00000000", "0x1F2A3000"],
+          own: "已被 CPU 回收，但设备仍在写 → 【红线】", tone: "bad", bm: "放行" },
+        { t: "正确停机顺序", lane: "CPU", flows: ["f-mmio"], boxes: ["n-cpu", "n-bar0"],
+          d: "写 CTRL_DMA_ABORT（bit2）中止硬件 → readl(REG_STATUS) 冲刷 Posted Write → 轮询 STATUS.DMA_BUSY 确认退出忙态 → synchronize_irq() → 最后才 dma_unmap_single()。",
+          regs: ["0xCAED0001", "0x00000001", "0x00000000", "0x00000000", "0x1F2A3000"],
+          own: "设备已中止，确认退出忙态后才回收", tone: "cpu", bm: "放行" },
+        { t: "对比结论", lane: "CPU", flows: [], boxes: ["n-cpu"],
+          d: "顺序反了就是踩内存：先让硬件停下来并确认它停了，再回收内存。readl() 那一次读不是多余的——它保证停机写真的到了设备。",
+          regs: ["0xCAED0001", "0x00000001", "0x00000000", "0x00000000", "0x1F2A3000"],
+          own: "CPU 所有（安全回收）", tone: "cpu", bm: "放行" }
+      ]
+    },
+    {
+      name: "④ 故障 3：接收路径漏 Cache Invalidate", fault: true,
+      intro: "反向传输（卡 → 主机）方向下，DMA 绕过 CPU Cache 直接写内存。漏掉失效步骤，CPU 读到的就是搬运前的旧 Cache Line。",
+      steps: [
+        { t: "反向传输：卡 → 主机", lane: "CPU", flows: ["f-mem"], boxes: ["n-cpu", "n-data"],
+          d: "方向换成 DMA_FROM_DEVICE：dma_map_single(buf, 4096, DMA_FROM_DEVICE)。此刻 CPU 不读 buf，等设备把数据写进来。",
+          regs: ["0xCAED0001", "0x00000001", "0x00000000", "0x00000000", "0x1F2A3000"],
+          own: "设备所有（CPU 不读，等设备写）", tone: "dev", bm: "放行" },
+        { t: "EP 写入主机内存", lane: "EP 硬件", flows: ["f-dma"], boxes: ["n-dma", "n-data"],
+          d: "DMA 引擎把 4 KB 写进主机内存——这条路径绕过 CPU 的 L1/L2 Cache，直接落到内存颗粒，CPU 的 Cache 里仍是旧行。",
+          regs: ["0xCAED0001", "0x00000003", "0x00000001", "0x00000000", "0x1F2A3000"],
+          own: "设备所有（数据已落内存，CPU Cache 未失效）", tone: "dev", bm: "放行" },
+        { t: "【红线】漏 Invalidate 就读", lane: "CPU", flows: [], boxes: ["n-cpu", "n-data"], bad: true,
+          d: "【红线】没做 Cache Invalidate 就直接读 buf：ARM64 等非一致平台上 CPU 命中 L1/L2 旧 Cache Line，读到的是搬运前的旧数据。",
+          regs: ["0xCAED0001", "0x00000003", "0x00000002", "0x00000002", "0x1F2A3000"],
+          own: "设备已写完，但 CPU Cache 里还是旧行 → 【红线】", tone: "bad", bm: "放行" },
+        { t: "正确做法", lane: "CPU", flows: ["f-mem"], boxes: ["n-cpu", "n-data"],
+          d: "dma_unmap_single(..., DMA_FROM_DEVICE) 本身会完成 Cache 失效；只想提前读就 dma_sync_single_for_cpu()。之后再读才是新数据。",
+          regs: ["0xCAED0001", "0x00000001", "0x00000000", "0x00000000", "0x1F2A3000"],
+          own: "CPU 所有（Cache 已失效，读到新数据）", tone: "cpu", bm: "放行" },
+        { t: "平台差异提醒", lane: "CPU", flows: [], boxes: ["n-cpu"],
+          d: "x86 一致性平台可能“看起来正常”，换到 ARM64 / 非一致平台立刻暴露。这类问题必须在目标平台上验证，不能拿 x86 结果外推。",
+          regs: ["0xCAED0001", "0x00000001", "0x00000000", "0x00000000", "0x1F2A3000"],
+          own: "CPU 所有（已在目标平台验证）", tone: "cpu", bm: "放行" }
+      ]
+    }
+  ];
+
+  var FAULTS = [
+    {
+      name: "① 枚举失败（lspci 看不到卡）",
+      symptom: "症状：lspci 里没有 0000:01:00.0，dmesg 也没有 EP 设备记录。BAR 地址、BAR0 寄存器窗口全都无从谈起——连“读 ID”这第一步都没得做。",
+      tree: [
+        "dmesg 看主控日志：有没有链路训练失败 / 设备未就绪的记录",
+        "查 REFCLK / PERST# 时序（10.4 热插拔一节）：复位没释放、参考时钟没起，EP 根本不参与训练",
+        "查 LTSSM 卡在哪个状态（10.1 决策表）：Detect / Polling / Configuration 各有各的卡点",
+        "还不通则降速降宽度保底：先让链路活着，再谈速率"
+      ],
+      cmd: "$ lspci -nn | grep -i 01:00\n（无输出）\n$ dmesg | grep -i pcie\n[    1.204112] pcieport 0000:00:01.0: PCIe link training failed\n$ lspci -s 0000:00:01.0 -vvvv | grep -E \"LnkCap|LnkSta\"\nLnkCap: Speed 16GT/s, Width x4\nLnkSta: Speed unknown, Width x0",
+      judge: "判据：BDF 都不存在＝设备没被枚举。不要先去查 BAR 或驱动——链路没起来，下游必然为空。",
+      own: "10.1（LTSSM 决策表）+ 10.4（REFCLK / PERST# 时序与降速保底）",
+      tone: "fail"
+    },
+    {
+      name: "② BAR 读回全 0xFFFFFFFF",
+      symptom: "症状：卡枚举到了，probe 里 readl(bar0 + REG_ID) 却返回 0xFFFFFFFF（期望 0xCAED0001）。这是 ID 探活分水岭最典型的一侧。",
+      tree: [
+        "lspci -v 看 Control 行的 Mem+ 是否置位：没置位则 MMIO 访问根本不会被转发",
+        "读回全 1 → 地址翻译问题：设备树 ranges / ATU 配置（10.2 的硬性前提）",
+        "读回全 0 → BAR 没分到地址：资源分配阶段就没给窗口",
+        "读回乱码 → 信号质量问题（10.4 决策树）"
+      ],
+      cmd: "$ lspci -s 0000:01:00.0 -vvvv | grep -E \"Region 0|Control\"\nRegion 0: Memory at f4000000 (32-bit, non-prefetchable) [size=64K]\nControl: I/O+ Mem+ BusMaster+ SpecCycle- MemWINV- VGASnoop-\n$ devmem 0xf4000000\n0xFFFFFFFF",
+      judge: "判据：全 1 与全 0 指向完全不同的层——全 1 是翻译/转发，全 0 是资源分配，乱码才是信号。",
+      own: "10.2（配置空间与资源分配 / 地址翻译）",
+      tone: "fail"
+    },
+    {
+      name: "③ DMA 数据错（完成但内容不对）",
+      symptom: "症状：传输完成、中断正常、时序也对，但搬过去的内容不对——错位、全 0、或干脆是搬运前的旧数据。",
+      tree: [
+        "先验证单缓冲流式 DMA 最小路径：把描述符环、门铃全去掉，只验证 map / unmap 本身",
+        "查 Cache 同步调用点（10.3）：方向参数、失效时机、是否在 map 之后又改了 buf",
+        "查 DMA mask 与实际内存高度：mask 设小了，高地址缓冲会被截断或直接失败",
+        "最后怀疑描述符格式与 FPGA 端位序约定：cpu_to_le32 不是装饰，跨平台移植要逐字节对"
+      ],
+      cmd: "$ devmem 0xf4000020\n0x1F2A3000          # DESC_LO 与 ring_dma 一致\n$ cat /sys/bus/pci/devices/0000:01:00.0/dma_mask_bits\n64\n$ dmesg | grep -i -E \"dma|iommu\"\n（无 IOMMU fault 记录）",
+      judge: "判据：能完成说明链路与门铃都对，问题在数据面——先最小化路径，再查 Cache 与位序。",
+      own: "10.3（DMA 与 Cache 一致性 / DMA mask）",
+      tone: "warn"
+    },
+    {
+      name: "④ 性能减半",
+      symptom: "症状：DMA 带宽只有理论值的一半左右，单次搬运耗时翻倍，CPU 侧却看不出明显瓶颈。",
+      tree: [
+        "先看 current_link_speed / current_link_width 确认协商结果（10.1 口诀算理论值）",
+        "再看描述符环深度与单描述符长度：环太浅、块太小都压不满带宽",
+        "看 MSI-X 向量与 CPU 亲和：中断全挤在一个核上会吃掉搬运节奏",
+        "最后用 AER 计数排除物理层重传损耗（10.4）"
+      ],
+      cmd: "$ cat /sys/bus/pci/devices/0000:01:00.0/current_link_speed\n8.0 GT/s PCIe\n$ cat /sys/bus/pci/devices/0000:01:00.0/current_link_width\n2                   # 协商成了 x2，不是 x4\n$ lspci -s 0000:01:00.0 -vvvv | grep -i -A3 aer",
+      judge: "判据：先确认协商到了多少（速率 × 宽度），再谈环深度——链路没跑满时调环参数是白费功夫。",
+      own: "10.1（协商速率与理论带宽）+ 10.4（AER 与信号完整性）",
+      tone: "warn"
+    }
+  ];
+
+  var mode = "A";
+  var scIdx = 0;
+  var step = 0;
+  var timer = null;
+  var speed = 1200;
+  var fIdx = 0;
+
+  function byId(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+  function curScen() { return SCEN[scIdx]; }
+  function maxStep() { return curScen().steps.length; }
+
+  /* ---------- 模式 A ---------- */
+  function buildA() {
+    var h = '<span class="bar-label">场景预设：</span>';
+    SCEN.forEach(function (s, i) {
+      h += '<button class="preset' + (s.fault ? " fault" : "") + '" type="button" ' +
+        'data-act="scen" data-i="' + i + '">' + esc(s.name) + '</button>';
+    });
+    byId("presets-A").innerHTML = h;
+
+    byId("ctl-A").innerHTML =
+      '<span class="bar-label">播放控制：</span>' +
+      '<button class="ctrl primary" type="button" data-act="play" id="btn-play">播放</button>' +
+      '<button class="ctrl" type="button" data-act="step">单步 →</button>' +
+      '<button class="ctrl" type="button" data-act="reset">重置</button>' +
+      '<span class="ctl-label" style="margin-left:6px">速度</span>' +
+      '<span class="seg" id="seg-speed">' +
+      '<button type="button" data-act="speed" data-v="1800">慢</button>' +
+      '<button type="button" data-act="speed" data-v="1200">中</button>' +
+      '<button type="button" data-act="speed" data-v="600">快</button>' +
+      '</span>' +
+      '<span class="ctl-label" style="margin-left:6px">步骤</span>' +
+      '<span id="chips-A" style="display:inline-flex;flex-wrap:wrap;gap:5px"></span>';
+  }
+
+  function renderChips() {
+    var n = maxStep();
+    var html = "";
+    for (var i = 1; i <= n; i++) {
+      var cls = "chip";
+      if (step > i) { cls += " done"; }
+      else if (step === i) { cls += (curScen().steps[i - 1].bad ? " bad" : " on"); }
+      html += '<button class="' + cls + '" type="button" data-act="jump" data-i="' + i + '">' +
+        i + ' ' + esc(curScen().steps[i - 1].t) + '</button>';
+    }
+    byId("chips-A").innerHTML = html;
+  }
+
+  function renderCanvas() {
+    var s = (step >= 1) ? curScen().steps[step - 1] : null;
+    FLOWS.forEach(function (f) {
+      var el = byId(f.id);
+      var on = !!s && s.flows.indexOf(f.id) >= 0;
+      var bad = on && !!s.bad;
+      el.setAttribute("class", "flow" + (on ? " on" : "") + (bad ? " bad" : ""));
+      el.style.stroke = bad ? "var(--red)" : f.stroke;
+      el.setAttribute("marker-end", "url(#" + (bad ? "ah-red" : f.mark) + ")");
+    });
+    var boxes = ["n-cpu", "n-rc", "n-ep", "n-bar0", "n-msix", "n-dma", "n-mem", "n-ring", "n-data", "n-stat"];
+    boxes.forEach(function (id) {
+      var el = byId(id);
+      var on = !!s && s.boxes.indexOf(id) >= 0;
+      el.setAttribute("class", "node" + (on ? " on" : ""));
+    });
+    byId("bm-t").textContent = s ? "【" + s.bm + "】" : "—";
+    byId("own-t").textContent = s ? s.own : "—";
+    var bm = byId("bm-A");
+    bm.textContent = s ? "Command.BusMaster+ 【" + s.bm + "】" : "Command.BusMaster+ —";
+    bm.className = "badge " + (s && s.bm === "拦截" ? "b-red" : "b-green");
+  }
+
+  function renderRegs() {
+    var n = maxStep();
+    var s = (step >= 1) ? curScen().steps[step - 1] : null;
+    var prev = (step >= 2) ? curScen().steps[step - 2] : null;
+    var html = "";
+    for (var i = 0; i < REG_NAMES.length; i++) {
+      var v = s ? s.regs[i] : "—";
+      var chg = !!s && !!prev && prev.regs[i] !== s.regs[i];
+      html += '<div class="reg' + (chg ? " chg" : "") + '">' +
+        '<span class="rn">' + esc(REG_NAMES[i]) + '</span>' +
+        '<span class="rv">' + esc(v) + '</span>' +
+        '<span class="rh">' + esc(REG_HINTS[i]) + '</span></div>';
+    }
+    byId("regs-A").innerHTML = html;
+
+    var own = byId("own-A");
+    own.className = "own" + (s && s.tone === "bad" ? " bad" : "");
+    byId("own-v").textContent = s ? ("data_dma → " + s.own) : "尚未映射：先点「单步 →」开始推演";
+  }
+
+  function renderA() {
+    var sc = curScen();
+    var presets = byId("presets-A").getElementsByTagName("button");
+    for (var i = 0; i < presets.length; i++) {
+      var idx = parseInt(presets[i].getAttribute("data-i"), 10);
+      presets[i].className = "preset" + (SCEN[idx].fault ? " fault" : "") + (idx === scIdx ? " active" : "");
+    }
+    renderChips();
+
+    var box = byId("explain-A");
+    if (step === 0) {
+      box.className = "explain" + (sc.fault ? " fault" : "");
+      byId("eA-title").textContent = sc.name + " · 初始状态";
+      byId("eA-desc").textContent = sc.intro;
+    } else {
+      var s = sc.steps[step - 1];
+      box.className = "explain" + (s.bad || sc.fault ? " fault" : "");
+      byId("eA-title").textContent = "第 " + step + " / " + maxStep() + " 步 · " + s.t + "（" + s.lane + "）";
+      byId("eA-desc").textContent = s.d;
+    }
+
+    var playBtn = byId("btn-play");
+    if (playBtn) { playBtn.textContent = timer ? "暂停" : "播放"; }
+    var seg = byId("seg-speed");
+    if (seg) {
+      var btns = seg.getElementsByTagName("button");
+      for (var k = 0; k < btns.length; k++) {
+        btns[k].className = (parseInt(btns[k].getAttribute("data-v"), 10) === speed) ? "on" : "";
+      }
+    }
+    renderCanvas();
+    renderRegs();
+  }
+
+  function stopPlay() {
+    if (timer) { clearInterval(timer); timer = null; }
+  }
+  function startPlay() {
+    stopPlay();
+    if (step >= maxStep()) { step = 0; }
+    timer = setInterval(function () {
+      if (step >= maxStep()) { stopPlay(); renderA(); return; }
+      step += 1;
+      if (step >= maxStep()) { stopPlay(); }
+      renderA();
+    }, speed);
+    renderA();
+  }
+
+  /* ---------- 模式 B ---------- */
+  function buildB() {
+    var html = '<span class="bar-label">故障现场：</span>';
+    FAULTS.forEach(function (f, i) {
+      html += '<button class="preset fault" type="button" data-act="fault" data-i="' + i + '">' +
+        esc(f.name) + '</button>';
+    });
+    byId("presets-B").innerHTML = html;
+  }
+
+  function renderB() {
+    var f = FAULTS[fIdx];
+    var presets = byId("presets-B").getElementsByTagName("button");
+    for (var i = 0; i < presets.length; i++) {
+      var idx = parseInt(presets[i].getAttribute("data-i"), 10);
+      presets[i].className = "preset fault" + (idx === fIdx ? " active" : "");
+    }
+    byId("eB-title").textContent = f.name;
+    byId("eB-desc").textContent = f.symptom;
+
+    var tree = "";
+    f.tree.forEach(function (line) { tree += "<li>" + esc(line) + "</li>"; });
+    byId("tree-B").innerHTML = tree;
+    byId("cmd-B").textContent = f.cmd;
+    byId("judge-B").textContent = f.judge;
+
+    var v = byId("verdict-B");
+    v.className = "verdict " + f.tone;
+    v.innerHTML = '<div><div>收敛归属：' + esc(f.own) + '</div></div>';
+  }
+
+  /* ---------- 模式切换与事件 ---------- */
+  function setMode(m) {
+    mode = m;
+    if (m !== "A") { stopPlay(); }
+    var tabs = byId("modes").getElementsByTagName("button");
+    for (var i = 0; i < tabs.length; i++) {
+      tabs[i].className = "tab" + (tabs[i].getAttribute("data-v") === m ? " on" : "");
+    }
+    byId("panel-A").className = (m === "A") ? "" : "hidden";
+    byId("panel-B").className = (m === "B") ? "" : "hidden";
+    if (m === "A") { renderA(); } else { renderB(); }
+  }
+
+  function findAct(node) {
+    while (node && node !== document.body) {
+      if (node.getAttribute && node.getAttribute("data-act")) { return node; }
+      node = node.parentNode;
+    }
+    return null;
+  }
+
+  function onClick(ev) {
+    var el = findAct(ev.target);
+    if (!el) { return; }
+    var act = el.getAttribute("data-act");
+    var v = el.getAttribute("data-v");
+    var i = el.getAttribute("data-i");
+
+    if (act === "mode") { setMode(v); return; }
+    if (act === "scen") {
+      stopPlay(); scIdx = parseInt(i, 10); step = 0; renderA(); return;
+    }
+    if (act === "play") {
+      if (timer) { stopPlay(); renderA(); } else { startPlay(); }
+      return;
+    }
+    if (act === "step") {
+      stopPlay();
+      step = (step >= maxStep()) ? maxStep() : step + 1;
+      renderA();
+      return;
+    }
+    if (act === "reset") { stopPlay(); step = 0; renderA(); return; }
+    if (act === "jump") {
+      stopPlay();
+      step = Math.min(parseInt(i, 10), maxStep());
+      renderA();
+      return;
+    }
+    if (act === "speed") {
+      speed = parseInt(v, 10);
+      if (timer) { startPlay(); } else { renderA(); }
+      return;
+    }
+    if (act === "fault") { fIdx = parseInt(i, 10); renderB(); return; }
+  }
+
+  buildA();
+  buildB();
+  setMode("A");
+  document.addEventListener("click", onClick);
+})();
+</script>
+</body>
+</html>

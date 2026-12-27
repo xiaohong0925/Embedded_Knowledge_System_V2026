@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1200" role="img" style="max-width:1400px;width:100%">
+<title>CXL 三子协议与三种设备类型关系图</title>
+<text x="700" y="44" font-size="25" fill="currentColor" font-weight="700" text-anchor="middle">CXL 三子协议与三种设备类型：同一条链路上的动态复用与落地分野</text>
+<text x="700" y="78" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">统一实例：0000:c1:00.0（PCIe Gen5 x8 / CXL 2.0 Type 3 内存扩展卡，256 GB DDR5）；同一套物理层上跑三个子协议，按需组合出三种设备类型</text>
+<text x="25" y="118" font-size="19" fill="currentColor" font-weight="700" text-anchor="start">第一层：三个子协议共享同一条 PCIe Flex Bus 物理链路</text>
+<rect x="25" y="134" width="420" height="196" rx="6" fill="#d97706" fill-opacity="0.1" stroke="#d97706" stroke-width="2"/>
+<text x="43" y="170" font-size="20" fill="#d97706" font-weight="700" text-anchor="start">CXL.io</text>
+<text x="427" y="170" font-size="13.5" fill="#475569" font-weight="400" text-anchor="end">必备地基</text>
+<text x="43" y="196" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">枚举 / 配置 / 寄存器访问 / 错误上报</text>
+<line x1="41" y1="210" x2="429" y2="210" stroke="#d97706" stroke-width="1"/>
+<text x="43" y="238" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">语义 ＝ PCIe 的配置与 I/O 语义</text>
+<text x="43" y="262" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">谁发起：主机主动读写设备（主从模型）</text>
+<text x="43" y="286" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">所有 CXL 设备都必须实现（含 Type 1/2/3）</text>
+<text x="43" y="310" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">软件可见：lspci 里的 CXL DVSEC 能力结构</text>
+<line x1="235.0" y1="332" x2="235.0" y2="348" stroke="#d97706" stroke-width="3"/>
+<polygon points="235.0,348.0 230.2,338.1 239.8,338.1" fill="#d97706"/>
+<rect x="490" y="134" width="420" height="196" rx="6" fill="#2563eb" fill-opacity="0.1" stroke="#2563eb" stroke-width="2"/>
+<text x="508" y="170" font-size="20" fill="#2563eb" font-weight="700" text-anchor="start">CXL.cache</text>
+<text x="892" y="170" font-size="13.5" fill="#475569" font-weight="400" text-anchor="end">一致性延伸</text>
+<text x="508" y="196" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">设备缓存主机内存，硬件自动维护一致性</text>
+<line x1="506" y1="210" x2="894" y2="210" stroke="#2563eb" stroke-width="1"/>
+<text x="508" y="238" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">谁发起：设备发一致性请求，主机裁决</text>
+<text x="508" y="262" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">对治：加速器的内存孤岛（免 DMA 搬运）</text>
+<text x="508" y="286" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">把 CPU 核间一致性协议延伸到板级设备</text>
+<text x="508" y="310" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">代价：设备端要实现完整的 snoop 响应</text>
+<line x1="700.0" y1="332" x2="700.0" y2="348" stroke="#2563eb" stroke-width="3"/>
+<polygon points="700.0,348.0 695.2,338.1 704.8,338.1" fill="#2563eb"/>
+<rect x="955" y="134" width="420" height="196" rx="6" fill="#0d9488" fill-opacity="0.1" stroke="#0d9488" stroke-width="2"/>
+<text x="973" y="170" font-size="20" fill="#0d9488" font-weight="700" text-anchor="start">CXL.mem</text>
+<text x="1357" y="170" font-size="13.5" fill="#475569" font-weight="400" text-anchor="end">内存上总线</text>
+<text x="973" y="196" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">主机直读设备内存：CPU 普通 load/store</text>
+<line x1="971" y1="210" x2="1359" y2="210" stroke="#0d9488" stroke-width="1"/>
+<text x="973" y="238" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">谁发起：主机发起，设备只是被读的内存</text>
+<text x="973" y="262" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">对治：内存墙（内存像外设一样挂上总线）</text>
+<text x="973" y="286" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">设备内存直接编进系统物理地址图</text>
+<text x="973" y="310" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">软件可见：HDM 译码器链 + 新 NUMA 节点</text>
+<line x1="1165.0" y1="332" x2="1165.0" y2="348" stroke="#0d9488" stroke-width="3"/>
+<polygon points="1165.0,348.0 1160.2,338.1 1169.8,338.1" fill="#0d9488"/>
+<rect x="25" y="350" width="1350" height="62" rx="6" fill="#475569" fill-opacity="0.08" stroke="#475569" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="700" y="376" font-size="15.5" fill="currentColor" font-weight="700" text-anchor="middle">Flit 复用层：三种协议共享同一条链路，带宽按 io / cache / mem 流量动态分配</text>
+<text x="700" y="400" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">Gen5 ＝ 68 B Flit（CXL 1.x / 2.0）；Gen6 ＝ 256 B FLIT 模式（CXL 3.x 依赖它才把复用效率做上去）</text>
+<line x1="235" y1="414" x2="235" y2="430" stroke="#475569" stroke-width="3"/>
+<polygon points="235.0,430.0 230.2,420.1 239.8,420.1" fill="#475569"/>
+<line x1="700" y1="414" x2="700" y2="430" stroke="#475569" stroke-width="3"/>
+<polygon points="700.0,430.0 695.2,420.1 704.8,420.1" fill="#475569"/>
+<line x1="1165" y1="414" x2="1165" y2="430" stroke="#475569" stroke-width="3"/>
+<polygon points="1165.0,430.0 1160.2,420.1 1169.8,420.1" fill="#475569"/>
+<rect x="25" y="432" width="1350" height="88" rx="6" fill="#475569" fill-opacity="0.14" stroke="#475569" stroke-width="2"/>
+<text x="700" y="462" font-size="17" fill="currentColor" font-weight="700" text-anchor="middle">PCIe Gen5 / Gen6 Flex Bus 物理层基座：电气层完全复用 B-D.10.4</text>
+<text x="700" y="486" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">SerDes + 均衡训练 Phase 0~3 + retimer + AER + 降速定位 —— CXL 设备插在 PCIe 插槽上，这套方法论原样适用</text>
+<text x="700" y="508" font-size="13" fill="#475569" font-weight="400" text-anchor="middle">Gen5：32 GT/s NRZ；Gen6：64 GT/s PAM4 + FEC + 256 B FLIT（改调制被迫改包格式，见 B-D.10.4）</text>
+<text x="25" y="556" font-size="19" fill="currentColor" font-weight="700" text-anchor="start">第二层：三种协议组合出三种设备类型 —— 落地难度决定命运分野</text>
+<rect x="25" y="573" width="16" height="16" rx="3" fill="#d97706" fill-opacity="0.3" stroke="#d97706" stroke-width="1.5"/>
+<text x="48" y="586" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">CXL.io</text>
+<rect x="119.0" y="573" width="16" height="16" rx="3" fill="#2563eb" fill-opacity="0.3" stroke="#2563eb" stroke-width="1.5"/>
+<text x="142.0" y="586" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">CXL.cache</text>
+<rect x="239.0" y="573" width="16" height="16" rx="3" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.5"/>
+<text x="262.0" y="586" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">CXL.mem</text>
+<text x="360.0" y="586" font-size="13.5" fill="#475569" font-weight="400" text-anchor="start">卡片里的彩色小块与上方协议块同色同名：用几个块就是哪种 Type</text>
+<rect x="25" y="600" width="420" height="400" rx="6" fill="#475569" fill-opacity="0.08" stroke="#475569" stroke-width="2"/>
+<rect x="25" y="600" width="420" height="62" rx="6" fill="#475569" fill-opacity="0.16" stroke="#475569" stroke-width="2"/>
+<text x="43" y="628" font-size="20" fill="#475569" font-weight="700" text-anchor="start">Type 1</text>
+<text x="427" y="628" font-size="16" fill="currentColor" font-weight="700" text-anchor="end">io + cache</text>
+<text x="43" y="652" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">无本地内存的加速器</text>
+<rect x="43" y="676" width="118" height="30" rx="5" fill="#d97706" fill-opacity="0.16" stroke="#d97706" stroke-width="1.5"/>
+<text x="102" y="696" font-size="13" fill="#d97706" font-weight="700" text-anchor="middle">CXL.io</text>
+<rect x="169" y="676" width="118" height="30" rx="5" fill="#2563eb" fill-opacity="0.16" stroke="#2563eb" stroke-width="1.5"/>
+<text x="228" y="696" font-size="13" fill="#2563eb" font-weight="700" text-anchor="middle">CXL.cache</text>
+<text x="43" y="734" font-size="13.5" fill="#475569" font-weight="700" text-anchor="start">典型形态</text>
+<text x="43" y="756" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">智能网卡 / DPU 里的加速单元</text>
+<text x="43" y="778" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">（流表、加密上下文这类主机数据结构）</text>
+<text x="43" y="806" font-size="13.5" fill="#475569" font-weight="700" text-anchor="start">系统关系</text>
+<text x="43" y="828" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">只缓存主机内存，省掉 DMA 描述符往返</text>
+<text x="43" y="850" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">设备自身没有内存资源可分享给主机</text>
+<rect x="37" y="868" width="396" height="118" rx="6" fill="#d97706" fill-opacity="0.12" stroke="#d97706" stroke-width="2"/>
+<text x="235.0" y="896" font-size="15" fill="#d97706" font-weight="700" text-anchor="middle">【中间态】落地少：一致性成本付了，收益有限</text>
+<text x="235.0" y="922" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">要付 cache 协议的一致性成本</text>
+<text x="235.0" y="944" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">却拿不到 mem 协议的收益（无本地内存）</text>
+<text x="235.0" y="966" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">→ 需求不刚性：真需要一致性的加速器多带内存</text>
+<rect x="490" y="600" width="420" height="400" rx="6" fill="#475569" fill-opacity="0.08" stroke="#475569" stroke-width="2"/>
+<rect x="490" y="600" width="420" height="62" rx="6" fill="#475569" fill-opacity="0.16" stroke="#475569" stroke-width="2"/>
+<text x="508" y="628" font-size="20" fill="#b91c1c" font-weight="700" text-anchor="start">Type 2</text>
+<text x="892" y="628" font-size="16" fill="currentColor" font-weight="700" text-anchor="end">io + cache + mem</text>
+<text x="508" y="652" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">带本地内存的加速器（双向一致）</text>
+<rect x="508" y="676" width="118" height="30" rx="5" fill="#d97706" fill-opacity="0.16" stroke="#d97706" stroke-width="1.5"/>
+<text x="567" y="696" font-size="13" fill="#d97706" font-weight="700" text-anchor="middle">CXL.io</text>
+<rect x="634" y="676" width="118" height="30" rx="5" fill="#2563eb" fill-opacity="0.16" stroke="#2563eb" stroke-width="1.5"/>
+<text x="693" y="696" font-size="13" fill="#2563eb" font-weight="700" text-anchor="middle">CXL.cache</text>
+<rect x="760" y="676" width="118" height="30" rx="5" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="1.5"/>
+<text x="819" y="696" font-size="13" fill="#0d9488" font-weight="700" text-anchor="middle">CXL.mem</text>
+<text x="508" y="734" font-size="13.5" fill="#475569" font-weight="700" text-anchor="start">典型形态</text>
+<text x="508" y="756" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">GPU / 带 HBM 的 AI 加速卡</text>
+<text x="508" y="778" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">（卡上内存通常是 HBM，带宽数倍于 DDR）</text>
+<text x="508" y="806" font-size="13.5" fill="#475569" font-weight="700" text-anchor="start">系统关系</text>
+<text x="508" y="828" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">设备缓存主机内存，主机也能直读设备 HBM/DDR</text>
+<text x="508" y="850" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">训练框架里 CPU-GPU 数据交换理论上全部透明</text>
+<rect x="502" y="868" width="396" height="118" rx="6" fill="#b91c1c" fill-opacity="0.12" stroke="#b91c1c" stroke-width="2"/>
+<text x="700.0" y="896" font-size="15" fill="#b91c1c" font-weight="700" text-anchor="middle">【瓶颈】理论最完整，但生态成熟度最低</text>
+<text x="700.0" y="922" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">GPU 厂商已有 NVLink / Infinity Fabric 私有方案</text>
+<text x="700.0" y="944" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">没有动力把命脉交给开放标准</text>
+<text x="700.0" y="966" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">→ 设备端一致性控制器最复杂，不是出货主力</text>
+<rect x="955" y="600" width="420" height="400" rx="6" fill="#475569" fill-opacity="0.08" stroke="#475569" stroke-width="2"/>
+<rect x="955" y="600" width="420" height="62" rx="6" fill="#475569" fill-opacity="0.16" stroke="#475569" stroke-width="2"/>
+<text x="973" y="628" font-size="20" fill="#15803d" font-weight="700" text-anchor="start">Type 3</text>
+<text x="1357" y="628" font-size="16" fill="currentColor" font-weight="700" text-anchor="end">io + mem</text>
+<text x="973" y="652" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">内存扩展设备（主机直读设备内存）</text>
+<rect x="973" y="676" width="118" height="30" rx="5" fill="#d97706" fill-opacity="0.16" stroke="#d97706" stroke-width="1.5"/>
+<text x="1032" y="696" font-size="13" fill="#d97706" font-weight="700" text-anchor="middle">CXL.io</text>
+<rect x="1099" y="676" width="118" height="30" rx="5" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="1.5"/>
+<text x="1158" y="696" font-size="13" fill="#0d9488" font-weight="700" text-anchor="middle">CXL.mem</text>
+<text x="973" y="734" font-size="13.5" fill="#475569" font-weight="700" text-anchor="start">典型形态</text>
+<text x="973" y="756" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">CXL 内存扩展卡（PCIe 插卡 / E1.S / E3.S）</text>
+<text x="973" y="778" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">本节实例：0000:c1:00.0，256 GB DDR5</text>
+<text x="973" y="806" font-size="13.5" fill="#475569" font-weight="700" text-anchor="start">系统关系</text>
+<text x="973" y="828" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">主机把设备内存当普通系统内存直接 load/store</text>
+<text x="973" y="850" font-size="14" fill="currentColor" font-weight="400" text-anchor="start">OS 视角 ＝ 新 NUMA 节点；应用无感知</text>
+<rect x="967" y="868" width="396" height="118" rx="6" fill="#15803d" fill-opacity="0.12" stroke="#15803d" stroke-width="2"/>
+<text x="1165.0" y="896" font-size="15" fill="#15803d" font-weight="700" text-anchor="middle">【落地】唯一大规模出货的形态</text>
+<text x="1165.0" y="922" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">需求最普遍（加内存），结构最简单（无 cache 协议）</text>
+<text x="1165.0" y="944" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">mem 协议设备端几乎只是“被读的内存”</text>
+<text x="1165.0" y="966" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="middle">→ 一致性复杂度低一个量级，落地难度天差地别</text>
+<rect x="25" y="1020" width="1350" height="84" rx="6" fill="#15803d" fill-opacity="0.1" stroke="#15803d" stroke-width="2"/>
+<text x="700" y="1052" font-size="17" fill="#15803d" font-weight="700" text-anchor="middle">结论：Type 3 胜出不是市场偏好，是协议复杂度账——mem 设备端几乎只是被读的内存，cache 要设备端实现完整 snoop 响应</text>
+<text x="700" y="1082" font-size="14" fill="currentColor" font-weight="400" text-anchor="middle">读规格书第一眼：Type 几决定了它和系统的关系（io ＝ 地基；cache ＝ 设备缓存主机内存；mem ＝ 主机直读设备内存）</text>
+<text x="700" y="1132" font-size="13.5" fill="#475569" font-weight="400" text-anchor="middle">读法：上半部分自上而下是“子协议 → Flit 复用层 → 物理层基座”；下半部分三张卡片里的彩色小块与上方协议块同色同名。</text>
+<text x="700" y="1158" font-size="13.5" fill="#475569" font-weight="400" text-anchor="middle">证据边界：协议分工、Type 1/2/3 组合与 Flit 尺寸取自 CXL 规范口径；68 B Flit / 256 B FLIT 是 Gen5 / Gen6 链路层封装单位，机制底座见 B-D.10.4。</text>
+<text x="700" y="1184" font-size="13.5" fill="#475569" font-weight="400" text-anchor="middle">落地判断（唯一大规模出货 / 生态成熟度最低）是对 2026 年前后产业现状的描述，随产品迭代会变化；具体项目以实测与厂商规格书为准。</text>
+</svg>

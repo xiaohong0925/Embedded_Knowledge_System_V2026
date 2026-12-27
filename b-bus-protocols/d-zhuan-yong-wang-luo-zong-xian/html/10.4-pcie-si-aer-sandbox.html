@@ -1,0 +1,910 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PCIe Gen4/5 信号完整性与 AER 诊断沙盘</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:#ffffff;--panel:#f6f8fa;--panel2:#eef2f7;--text:#1f2328;--muted:#57606a;--line:#cbd5e1;
+  --blue:#2563eb;--blue-bg:#dbeafe;--blue-border:#60a5fa;
+  --teal:#0d9488;--teal-bg:#ccfbf1;--teal-border:#2dd4bf;
+  --amber:#d97706;--amber-bg:#fef3c7;--amber-border:#fbbf24;
+  --purple:#7c3aed;--purple-bg:#ede9fe;--purple-border:#a78bfa;
+  --green:#15803d;--green-bg:#dcfce7;--green-border:#4ade80;
+  --red:#b91c1c;--red-bg:#fee2e2;--red-border:#f87171;
+  --slate:#475569;--slate-bg:#e2e8f0;--slate-border:#94a3b8;
+}
+@media(prefers-color-scheme:dark){
+  :root{
+    --bg:#0d1117;--panel:#161b22;--panel2:#1f2733;--text:#e6edf3;--muted:#8b949e;--line:#30363d;
+    --blue:#58a6ff;--blue-bg:#13233a;--blue-border:#1f6feb;
+    --teal:#39d353;--teal-bg:#122d25;--teal-border:#2ea043;
+    --amber:#e3b341;--amber-bg:#34260f;--amber-border:#9e6a03;
+    --purple:#bc8cff;--purple-bg:#271c3a;--purple-border:#8957e5;
+    --green:#56d364;--green-bg:#122d1f;--green-border:#238636;
+    --red:#ff7b72;--red-bg:#381619;--red-border:#f85149;
+    --slate:#9aa7b4;--slate-bg:#1f2733;--slate-border:#4a5568;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;padding:12px 16px 12px;background:var(--bg);color:var(--text);
+  font:13.5px/1.5 system-ui,"Microsoft YaHei","Segoe UI",sans-serif}
+h1{margin:0 0 2px;font-size:16px;line-height:1.4}
+.sub{margin:0 0 8px;font-size:12.5px;color:var(--muted)}
+.sub code,.foot code,.why code{font-family:ui-monospace,Consolas,monospace;background:var(--panel2);padding:0 4px;border-radius:3px}
+button{font:inherit;cursor:pointer}
+.bar{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-bottom:7px}
+.bar-label{font-size:12px;font-weight:700;color:var(--muted)}
+.preset{border:1px solid var(--line);background:var(--panel);color:var(--text);
+  padding:4px 9px;border-radius:6px;font-size:12px;font-weight:600}
+.preset:hover{border-color:var(--blue-border)}
+.preset.active{background:var(--blue);color:#fff;border-color:var(--blue)}
+.preset.fault.active{background:var(--red);border-color:var(--red)}
+.explain{border-radius:7px;border-left:4px solid var(--blue);background:var(--blue-bg);padding:8px 12px;margin-bottom:8px}
+.explain .e-title{font-weight:700;font-size:13.5px;margin-bottom:2px}
+.explain .e-desc{font-size:13px}
+.explain.fault{border-left-color:var(--red);background:var(--red-bg)}
+.grid{display:grid;grid-template-columns:1.02fr 1fr;gap:10px;align-items:start;margin-bottom:10px}
+.card{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:10px 11px}
+.card h3{margin:0 0 7px;font-size:13.5px;display:flex;justify-content:space-between;align-items:center;gap:6px}
+.badge{display:inline-block;padding:1px 7px;border-radius:99px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.b-blue{background:var(--blue-bg);color:var(--blue);border:1px solid var(--blue-border)}
+.b-teal{background:var(--teal-bg);color:var(--teal);border:1px solid var(--teal-border)}
+.b-amber{background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber-border)}
+.b-purple{background:var(--purple-bg);color:var(--purple);border:1px solid var(--purple-border)}
+.b-green{background:var(--green-bg);color:var(--green);border:1px solid var(--green-border)}
+.b-red{background:var(--red-bg);color:var(--red);border:1px solid var(--red-border)}
+.b-slate{background:var(--slate-bg);color:var(--slate);border:1px solid var(--slate-border)}
+.ctl{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:6px}
+.ctl-label{font-size:12px;font-weight:700;color:var(--muted);min-width:148px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{border:0;border-right:1px solid var(--line);background:var(--bg);color:var(--text);
+  padding:4px 10px;font-size:12.5px;font-weight:600}
+.seg button:last-child{border-right:0}
+.seg button:hover{color:var(--blue)}
+.seg button.on{background:var(--blue);color:#fff}
+.seg.fail button.on{background:var(--red);color:#fff}
+.seg.ok button.on{background:var(--green);color:#fff}
+.sides{display:block;margin-bottom:8px}
+.side{border:1.5px solid var(--line);background:var(--bg);border-radius:7px;padding:7px 9px;margin-bottom:7px}
+.side:last-child{margin-bottom:0}
+.side.rc{border-color:var(--blue-border);background:var(--blue-bg)}
+.side.ep{border-color:var(--teal-border);background:var(--teal-bg)}
+.side h4{margin:0 0 4px;font-size:12.5px;display:flex;justify-content:space-between;gap:6px}
+.side.rc h4{color:var(--blue)}
+.side.ep h4{color:var(--teal)}
+.fld{border:1px solid var(--line);background:var(--bg);border-radius:5px;padding:3px 7px;margin-top:4px;
+  display:flex;gap:8px;align-items:baseline}
+.fld.block{display:block}
+.legend{font-size:11.5px;color:var(--muted);margin:0 0 7px;line-height:1.6}
+.legend code{font-family:ui-monospace,Consolas,monospace;background:var(--panel2);padding:0 4px;border-radius:3px}
+.fld .f-name{font-size:11.5px;color:var(--muted);font-family:ui-monospace,Consolas,monospace;width:58px;flex:none}
+.fld .f-val{font-family:ui-monospace,Consolas,monospace;font-size:12px;font-weight:700;word-break:break-word;flex:1}
+.fld.bad{border-color:var(--red-border);background:var(--red-bg)}
+.fld.bad .f-val{color:var(--red)}
+.fld.warn{border-color:var(--amber-border);background:var(--amber-bg)}
+.fld.warn .f-val{color:var(--amber)}
+pre{margin:6px 0 0;padding:8px 9px;border:1px solid var(--line);background:var(--bg);border-radius:6px;
+  font-family:ui-monospace,Consolas,monospace;font-size:12px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
+pre .hl{color:var(--red);font-weight:700}
+.tabs{display:flex;gap:5px;margin-bottom:6px}
+.tab{border:1px solid var(--line);background:var(--bg);color:var(--muted);padding:4px 10px;border-radius:6px;font-size:12.5px;font-weight:600}
+.tab.on{background:var(--purple-bg);border-color:var(--purple-border);color:var(--purple)}
+.bits{border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:4px 6px;margin-bottom:6px}
+.bit-row{display:grid;grid-template-columns:20px 46px 1fr 168px 84px 74px;gap:6px;align-items:center;
+  padding:3px 2px;border-bottom:1px dashed var(--line);font-size:12px}
+.bit-row:last-child{border-bottom:0}
+.bit-row.unc{grid-template-columns:20px 46px 1fr 168px 84px 92px}
+.bitno{font-family:ui-monospace,Consolas,monospace;color:var(--muted);font-size:11.5px}
+.bitname em{font-style:normal;color:var(--muted);font-size:11.5px}
+.bit-row code{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;color:var(--purple)}
+.bit-row .hex{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;font-weight:700}
+.bit-row input[type=number]{width:70px;padding:2px 4px;border:1px solid var(--line);border-radius:4px;
+  background:var(--bg);color:var(--text);font:inherit;font-size:12px}
+.bit-row label{display:flex;align-items:center;gap:3px;font-size:11.5px;color:var(--muted)}
+.hidden{display:none}
+.kv{display:flex;justify-content:space-between;align-items:center;gap:8px;
+  border:1px solid var(--line);background:var(--bg);border-radius:5px;padding:4px 8px;margin-top:5px;font-size:12.5px}
+.kv span{color:var(--muted)}
+.kv strong{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;text-align:right}
+.macro-list{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.macro{border:1px solid var(--purple-border);background:var(--purple-bg);color:var(--purple);
+  border-radius:4px;padding:1px 6px;font-family:ui-monospace,Consolas,monospace;font-size:11.5px}
+.stepbar{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-bottom:6px}
+.chip{border:1px solid var(--line);background:var(--bg);color:var(--muted);padding:2px 9px;border-radius:99px;font-size:12px}
+.chip.on{background:var(--blue-bg);border-color:var(--blue);color:var(--blue);font-weight:700}
+.ctrl{border:1px solid var(--line);background:var(--bg);color:var(--text);padding:3px 9px;border-radius:5px;font-size:12px}
+.ctrl:hover{border-color:var(--blue);color:var(--blue)}
+.chain-row{border:1px solid var(--line);border-left:4px solid var(--slate);background:var(--bg);
+  border-radius:6px;padding:6px 9px;margin-top:6px}
+.chain-row .c-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.chain-row .c-title{font-size:12.5px;font-weight:700}
+.chain-row .c-detail{font-size:12.5px;color:var(--muted);margin-top:2px}
+.chain-row.ok{border-left-color:var(--green)}
+.chain-row.warn{border-left-color:var(--amber)}
+.chain-row.fail{border-left-color:var(--red)}
+.chain-row.now{box-shadow:0 0 0 2px var(--blue-border)}
+.verdict{display:flex;align-items:flex-start;gap:8px;border:1.5px solid var(--line);background:var(--bg);
+  border-radius:7px;padding:8px 11px;margin-top:9px;font-size:13px;font-weight:700;color:var(--muted)}
+.verdict.ok{border-color:var(--green-border);background:var(--green-bg);color:var(--green)}
+.verdict.warn{border-color:var(--amber-border);background:var(--amber-bg);color:var(--amber)}
+.verdict.fail{border-color:var(--red-border);background:var(--red-bg);color:var(--red)}
+.verdict .v-note{font-weight:400;font-size:12.5px;margin-top:3px;color:var(--text)}
+.why{border:1px solid var(--line);background:var(--bg);border-radius:7px;padding:8px 11px;margin-top:9px}
+.why h4{margin:0 0 4px;font-size:13px;color:var(--red)}
+.why ul{margin:0;padding-left:18px;font-size:12.5px;line-height:1.65}
+.foot{font-size:11.5px;color:var(--muted);line-height:1.55;margin-top:8px}
+noscript{display:block;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:10px 12px;margin-top:8px;font-size:13px}
+noscript p{margin:6px 0}
+@media(prefers-color-scheme:dark){
+  .preset.active,.seg button.on,.seg.ok button.on,.seg.fail button.on{color:#0d1117}
+}
+</style>
+</head>
+<body>
+
+<h1>PCIe Gen4/5 信号完整性与 AER 诊断沙盘</h1>
+<p class="sub">统一实例：Root Port <code>0000:60:02.0</code> → Gen4 x4 FPGA 采集卡 <code>0000:63:00.0</code>；对照：同一块主板上正常运行的 NVMe <code>0000:62:00.0</code>。左侧调链路字段，右侧点 AER 错误位，下方看五源证据链结论。</p>
+
+<div class="bar" id="presets"></div>
+
+<div class="explain" id="explain" aria-live="polite">
+  <div class="e-title" id="e-title">—</div>
+  <div class="e-desc" id="e-desc">—</div>
+</div>
+
+<div class="grid">
+  <section class="card">
+    <h3><span>链路能力与状态（上下游对照）</span><span class="badge b-blue">手动可调</span></h3>
+    <div class="legend">字段读法：<code>LnkCap</code> ＝ 能力，<code>LnkSta</code> ＝ 现状，<code>LnkCap2</code> ＝ 支持速率向量，<code>LnkCtl2</code> ＝ 目标速率（固件可写），<code>LnkSta2</code> ＝ 均衡训练结果。</div>
+    <div id="controls"></div>
+    <div class="sides">
+      <div class="side rc">
+        <h4><span>Root Port（RC）</span><span class="badge b-blue">0000:60:02.0</span></h4>
+        <div class="fld"><div class="f-name">LnkCap</div><div class="f-val" id="rc-cap">—</div></div>
+        <div class="fld"><div class="f-name">LnkCap2</div><div class="f-val" id="rc-cap2">—</div></div>
+        <div class="fld" id="rc-ctl2-box"><div class="f-name">LnkCtl2</div><div class="f-val" id="rc-ctl2">—</div></div>
+        <div class="fld" id="rc-sta-box"><div class="f-name">LnkSta</div><div class="f-val" id="rc-sta">—</div></div>
+        <div class="fld" id="rc-sta2-box"><div class="f-name">LnkSta2</div><div class="f-val" id="rc-sta2">—</div></div>
+      </div>
+      <div class="side ep">
+        <h4><span>Endpoint（EP）</span><span class="badge b-teal">0000:63:00.0</span></h4>
+        <div class="fld"><div class="f-name">LnkCap</div><div class="f-val" id="ep-cap">—</div></div>
+        <div class="fld"><div class="f-name">LnkCap2</div><div class="f-val" id="ep-cap2">—</div></div>
+        <div class="fld" id="ep-ctl2-box"><div class="f-name">LnkCtl2</div><div class="f-val" id="ep-ctl2">—</div></div>
+        <div class="fld" id="ep-sta-box"><div class="f-name">LnkSta</div><div class="f-val" id="ep-sta">—</div></div>
+        <div class="fld" id="ep-sta2-box"><div class="f-name">LnkSta2</div><div class="f-val" id="ep-sta2">—</div></div>
+      </div>
+    </div>
+    <div class="fld block"><div class="f-name">lspci -s 0000:63:00.0 -vvvv 的关键行（随上方控件实时变化）</div><pre id="lspci">—</pre></div>
+    <div class="fld block"><div class="f-name">对照基线：NVMe 0000:62:00.0（正常运行的 Gen4 x4）</div>
+      <div class="f-val">Speed 16GT/s, Width x4，EqualizationComplete+，Phase1/2/3 全 +，aer_dev_correctable 全 0</div></div>
+  </section>
+
+  <section class="card">
+    <h3><span>AER 寄存器 32 位掩码解码器</span><span class="badge b-purple">Extended Capability 0x0001</span></h3>
+    <div class="tabs">
+      <button class="tab" type="button" id="tab-cor" data-act="tab" data-v="cor">Correctable（可纠正）</button>
+      <button class="tab" type="button" id="tab-unc" data-act="tab" data-v="unc">Uncorrectable（不可纠正）</button>
+      <button class="ctrl" type="button" data-act="clear-aer">清空错误位</button>
+    </div>
+    <div class="bits" id="bits-cor"></div>
+    <div class="bits hidden" id="bits-unc"></div>
+    <div class="kv"><span>错误状态寄存器 status（已置位按位或）</span><strong id="aer-status">0x00000000</strong></div>
+    <div class="kv"><span>错误掩码寄存器 mask</span><strong><input type="text" id="aer-mask" size="10" style="font:inherit;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;font-weight:700;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--text);padding:2px 5px"></strong></div>
+    <div class="kv"><span>严重级别 severity</span><strong id="aer-severity">—</strong></div>
+    <div class="kv"><span>已置位对应的内核宏</span><strong id="aer-macros">—</strong></div>
+    <div class="macro-list" id="aer-macro-list"></div>
+    <div class="fld block"><div class="f-name">dmesg 现场（按当前置位实时生成）</div><pre id="aer-dmesg">—</pre></div>
+    <div class="fld block"><div class="f-name">sysfs 计数（/sys/bus/pci/devices/0000:63:00.0/aer_dev_*）</div><pre id="aer-sysfs">—</pre></div>
+  </section>
+</div>
+
+<section class="card">
+  <h3><span>综合证据链诊断结论</span><span class="badge b-slate">五源互相印证</span></h3>
+  <div class="stepbar" id="stepbar"></div>
+  <div id="chain"></div>
+  <div class="verdict" id="verdict">—</div>
+  <div class="why">
+    <h4>为什么不能靠单字段定性</h4>
+    <ul>
+      <li>只看 <code>LnkSta</code>：只能得到“降速了/降宽了”，分不清是能力不足、固件主动限速还是训练失败。</li>
+      <li>只看 <code>LnkSta2</code>：Phase 全 + 也可能是主动限速（链路压根没去试高速率）；某个 Phase 为 - 也可能是偶发重训。</li>
+      <li>只看 AER：Corrected 计数上涨是趋势不是根因；Uncorrectable 是事故现场快照，不告诉你为什么发生。</li>
+      <li>只看 <code>dmesg</code>：日志可能因级别或刷屏丢失；没有 retrain 记录不等于没发生过。</li>
+      <li>结论：能力 / 主动限速 / Phase 卡点 / AER 趋势 / dmesg 现场五源互相印证，才能把“降速”落到具体信道与具体方向。</li>
+    </ul>
+  </div>
+  <div class="foot">
+    读法：左栏改 LnkCtl2 / Width / Phase 任一项，右栏勾选 AER 错误位，下方五源证据链与结论会实时重算；
+    步进条可逐条看每个证据源“怎么读、本例是什么”。位定义取自内核 <code>include/uapi/linux/pci_regs.h</code> 的
+    <code>PCI_ERR_COR_*</code> / <code>PCI_ERR_UNC_*</code> 宏；<code>type=</code> 字段按错误位所属层做教学简化映射。
+    Gen6 链路在 LnkSta2 里多一个 Flit Mode Status 位（<code>0x0400</code>）。
+  </div>
+</section>
+
+<noscript>
+  <strong>本沙盘需要 JavaScript 才能交互；以下是完整文字版结论。</strong>
+  <p>统一实例：Root Port <code>0000:60:02.0</code> → Gen4 x4 FPGA 采集卡 <code>0000:63:00.0</code>；对照：正常运行的 NVMe <code>0000:62:00.0</code>。</p>
+  <p>① 正常 Gen4 x4（对照 <code>0000:62:00.0</code>）：<code>LnkSta: Speed 16GT/s, Width x4</code>，<code>LnkSta2</code> 的 EqualizationComplete/Phase1/Phase2/Phase3 全为 +，<code>aer_dev_correctable</code> 各类计数为 0。</p>
+  <p>② 本例故障（Phase 3 均衡失败降速到 Gen3）：<code>LnkSta: Speed 8GT/s (downgraded), Width x4</code>，<code>LnkCtl2: Target Link Speed: 16GT/s</code>（没有主动限速），<code>LnkSta2: EqualizationComplete-, EqualizationPhase1+, EqualizationPhase2+, EqualizationPhase3-</code>，<code>aer_dev_correctable</code> 记 <code>RxErr 1523</code>、<code>BadTLP 87</code>（<code>TOTAL_ERR_COR 1610</code>），dmesg 记 <code>pcieport 0000:60:02.0: AER: Corrected error received: 0000:63:00.0</code>。结论：卡在“RC 指挥 EP 调 TX Preset”这一段，即采集卡 TX → 主板 RC RX 方向信道不达标。</p>
+  <p>③ 固件/Target Speed 主动限速（防误判）：速率同样是 16→8 GT/s，但 <code>LnkCtl2: Target Link Speed: 8.0GT/s</code>，Phase1/2/3 全 +，AER 计数全 0，dmesg 无 retrain 记录。结论：链路根本没去试 16 GT/s，不是 SI 故障，不要去查信道。</p>
+  <p>④ 宽度降级（x4 → x1）：速率 16.0GT/s 正常，Width x1，Phase 全 +，AER 全 0。结论：查插槽实际接线、BIOS Bifurcation（x16 拆 4×x4）、设备树 Lane 映射与 Lane 断线，不是信道质量问题。</p>
+  <p>⑤ AER 不可纠正（非致命/致命）：速率与训练都正常，但 Uncorrectable Error Status 置位。例：<code>0x00004000</code> = bit 14 Completion Timeout（<code>PCI_ERR_UNC_COMP_TIME</code>）、<code>0x00000010</code> = bit 4 Data Link Protocol Error（<code>PCI_ERR_UNC_DLP</code>）；该位同时出现在 Uncorrectable Error Severity 寄存器里即判为 Fatal，否则为 Non-Fatal。Correctable 侧常见位：<code>0x00000001</code> = bit 0 RxErr（<code>PCI_ERR_COR_RCVR</code>）、<code>0x00000040</code> = bit 6 Bad TLP（<code>PCI_ERR_COR_BAD_TLP</code>）。</p>
+  <p>判读策略：Corrected 看趋势（计数持续上涨 = 信道劣化旁证），Uncorrectable 看现场（错误位与 BDF 就是事故快照）。任何单一字段都不足以定性，必须五源互相印证。</p>
+</noscript>
+
+<script>
+(function () {
+  "use strict";
+
+  var CAP_SPEED = 16;
+  var CAP_WIDTH = 4;
+  var SPEEDS = [16, 8, 5, 2.5];
+
+  var COR_BITS = [
+    { bit: 0,  mask: 0x00000001, macro: "PCI_ERR_COR_RCVR",      name: "Receiver Error",        short: "RxErr",                 type: "Physical Layer" },
+    { bit: 6,  mask: 0x00000040, macro: "PCI_ERR_COR_BAD_TLP",   name: "Bad TLP",              short: "BadTLP",                type: "Data Link Layer" },
+    { bit: 7,  mask: 0x00000080, macro: "PCI_ERR_COR_BAD_DLLP",  name: "Bad DLLP",             short: "BadDLLP",               type: "Data Link Layer" },
+    { bit: 8,  mask: 0x00000100, macro: "PCI_ERR_COR_REP_ROLL",  name: "REPLAY_NUM Rollover",  short: "ReplayNumRollover",     type: "Data Link Layer" },
+    { bit: 12, mask: 0x00001000, macro: "PCI_ERR_COR_REP_TIMER", name: "Replay Timer Timeout", short: "ReplayTimerTimeout",    type: "Data Link Layer" },
+    { bit: 13, mask: 0x00002000, macro: "PCI_ERR_COR_ADV_NFAT",  name: "Advisory Non-Fatal",   short: "AdvisoryNonFatal",      type: "Transaction Layer" },
+    { bit: 14, mask: 0x00004000, macro: "PCI_ERR_COR_INTERNAL",  name: "Corrected Internal",   short: "CorrectedInternalError",type: "Transaction Layer" },
+    { bit: 15, mask: 0x00008000, macro: "PCI_ERR_COR_LOG_OVER",  name: "Header Log Overflow",  short: "HeaderLogOverflow",     type: "Transaction Layer" }
+  ];
+
+  var UNC_BITS = [
+    { bit: 4,  mask: 0x00000010, macro: "PCI_ERR_UNC_DLP",        name: "Data Link Protocol Error",    short: "DLP",                     type: "Data Link Layer" },
+    { bit: 5,  mask: 0x00000020, macro: "PCI_ERR_UNC_SURPDN",     name: "Surprise Down Error",         short: "SDES",                    type: "Physical Layer" },
+    { bit: 12, mask: 0x00001000, macro: "PCI_ERR_UNC_POISON_TLP", name: "Poisoned TLP",                short: "PoisonedTLP",             type: "Transaction Layer" },
+    { bit: 13, mask: 0x00002000, macro: "PCI_ERR_UNC_FCP",        name: "Flow Control Protocol Error", short: "FCP",                     type: "Data Link Layer" },
+    { bit: 14, mask: 0x00004000, macro: "PCI_ERR_UNC_COMP_TIME",  name: "Completion Timeout",          short: "CompletionTimeout",       type: "Transaction Layer" },
+    { bit: 15, mask: 0x00008000, macro: "PCI_ERR_UNC_COMP_ABORT", name: "Completer Abort",             short: "CompleterAbort",          type: "Transaction Layer" },
+    { bit: 16, mask: 0x00010000, macro: "PCI_ERR_UNC_UNX_COMP",   name: "Unexpected Completion",       short: "UnexpectedComp",          type: "Transaction Layer" },
+    { bit: 17, mask: 0x00020000, macro: "PCI_ERR_UNC_RX_OVER",    name: "Receiver Overflow",           short: "RxOverflow",              type: "Physical Layer" },
+    { bit: 18, mask: 0x00040000, macro: "PCI_ERR_UNC_MALF_TLP",   name: "Malformed TLP",               short: "MalformedTLP",            type: "Transaction Layer" },
+    { bit: 19, mask: 0x00080000, macro: "PCI_ERR_UNC_ECRC",       name: "ECRC Error",                  short: "ECRC",                    type: "Transaction Layer" },
+    { bit: 20, mask: 0x00100000, macro: "PCI_ERR_UNC_UNSUP",      name: "Unsupported Request",         short: "UnsupReq",                type: "Transaction Layer" },
+    { bit: 21, mask: 0x00200000, macro: "PCI_ERR_UNC_ACSV",       name: "ACS Violation",               short: "ACSViolation",            type: "Transaction Layer" },
+    { bit: 22, mask: 0x00400000, macro: "PCI_ERR_UNC_INTN",       name: "Uncorrectable Internal Error",short: "UncorrectedInternalError",type: "Transaction Layer" },
+    { bit: 23, mask: 0x00800000, macro: "PCI_ERR_UNC_MCBTLP",     name: "MC Blocked TLP",              short: "MCBlockedTLP",            type: "Transaction Layer" },
+    { bit: 24, mask: 0x01000000, macro: "PCI_ERR_UNC_ATOMEG",     name: "Atomic Op Egress Blocked",    short: "AtomicOpEgressBlocked",   type: "Transaction Layer" },
+    { bit: 25, mask: 0x02000000, macro: "PCI_ERR_UNC_TLPPRE",     name: "TLP Prefix Blocked",          short: "TLPPrefixBlocked",        type: "Transaction Layer" }
+  ];
+
+  var PRESETS = [
+    {
+      name: "① 正常 Gen4 x4（对照 0000:62:00.0）",
+      fault: false,
+      rcTarget: 16, epTarget: 16, width: 4, ph: [true, true, true],
+      cor: {}, unc: {}, sever: {}, tab: "cor",
+      note: "健康基线：同一块主板上的 NVMe 0000:62:00.0 正常跑在 16 GT/s x4，LnkSta2 四个位全 +，AER 计数全 0；本沙盘把采集卡链路调成同样的状态，用来对照后面的异常。"
+    },
+    {
+      name: "② 本例故障：Phase 3 均衡失败降速到 Gen3",
+      fault: true,
+      rcTarget: 16, epTarget: 16, width: 4, ph: [true, true, false],
+      cor: { 0: 1523, 6: 87 }, unc: {}, sever: {}, tab: "cor",
+      note: "本例：LnkSta 记 8GT/s (downgraded)，LnkCtl2 仍是 16GT/s（没有主动限速），LnkSta2 记 EqualizationComplete- 与 EqualizationPhase3-，aer_dev_correctable 记 RxErr 1523 / BadTLP 87。"
+    },
+    {
+      name: "③ 固件/Target Speed 主动限速（防误判）",
+      fault: false,
+      rcTarget: 8, epTarget: 8, width: 4, ph: [true, true, true],
+      cor: {}, unc: {}, sever: {}, tab: "cor",
+      note: "防误判：速率同样 16→8 GT/s，但 LnkCtl2 的 Target Link Speed 被写成 8.0GT/s，Phase1/2/3 全 +、AER 全 0 —— 链路根本没去试 16 GT/s，不是 SI 故障。"
+    },
+    {
+      name: "④ 宽度降级（x4 → x1）",
+      fault: false,
+      rcTarget: 16, epTarget: 16, width: 1, ph: [true, true, true],
+      cor: {}, unc: {}, sever: {}, tab: "cor",
+      note: "宽度降级：速率 16.0GT/s 正常、Phase 全 +、AER 全 0，但 Width x4 → x1 —— 查插槽实际接线、BIOS Bifurcation、Lane 断线，不是信道质量问题。"
+    },
+    {
+      name: "⑤ AER 不可纠正（非致命 / 致命）",
+      fault: true,
+      rcTarget: 16, epTarget: 16, width: 4, ph: [true, true, true],
+      cor: {}, unc: { 14: true, 4: true }, sever: { 4: true }, tab: "unc",
+      note: "AER 现场：链路速率与训练都正常，但 Uncorrectable Error Status 置位。右侧可点选 Correctable / Uncorrectable 各位，实时算 status/mask 与严重级别；勾上 Severity 列即判为 Fatal。"
+    }
+  ];
+
+  var STEP_GUIDE = [
+    "第 1 步 · 能力：LnkCap 是“能力”，LnkSta 是“现状”。两端都读，才知道是不是对端只支持低速。",
+    "第 2 步 · 主动限速：LnkCtl2 的 Target Link Speed 被固件写低时，链路根本不会去试高速率，也就不会有训练失败。",
+    "第 3 步 · Phase 卡点：LnkSta2 的四个位把“降速”细分成“卡在哪一段”，Phase2 挂 = 下链路（RC TX → EP RX），Phase3 挂 = 上链路（EP TX → RC RX）。",
+    "第 4 步 · AER 趋势：Corrected 计数持续上涨是信道劣化的旁证；Uncorrectable 则是事故现场快照。",
+    "第 5 步 · dmesg 现场：核对 pcieport AER 报错、pciehp 或重训记录，与 LnkSta2/sysfs 互证。"
+  ];
+
+  var st = null;
+  var step = -1;
+
+  /* ---------- 工具函数 ---------- */
+  function esc(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+  function hex32(n) {
+    return ("00000000" + (n >>> 0).toString(16)).slice(-8);
+  }
+  function fmtSpeed(v) {
+    return (v === 2.5 ? "2.5" : v.toFixed(1)) + "GT/s";
+  }
+  function nextLower(v) {
+    for (var i = 0; i < SPEEDS.length; i++) {
+      if (SPEEDS[i] < v) { return SPEEDS[i]; }
+    }
+    return v;
+  }
+  function byId(id) { return document.getElementById(id); }
+
+  /* ---------- 状态派生 ---------- */
+  function attempted() { return Math.min(CAP_SPEED, st.rcTarget, st.epTarget); }
+  function eqOK() { return st.ph[0] && st.ph[1] && st.ph[2]; }
+  function negotiated() { var a = attempted(); return eqOK() ? a : nextLower(a); }
+  function limited() { return attempted() < CAP_SPEED; }
+  function widthDown() { return st.width < CAP_WIDTH; }
+  function speedDown() { return negotiated() < CAP_SPEED; }
+  function failedPhases() {
+    var out = [];
+    if (!st.ph[0]) { out.push("Phase1-"); }
+    if (!st.ph[1]) { out.push("Phase2-"); }
+    if (!st.ph[2]) { out.push("Phase3-"); }
+    return out;
+  }
+  function phaseMeaning() {
+    if (!st.ph[0]) { return "卡在 Phase 1：双方交换 TS1 的粗调阶段就没调通，双向基础链路建立不起来"; }
+    if (!st.ph[1]) { return "卡在 Phase 2：EP 评估 RC 发来的眼图 → 下链路 RC TX → EP RX 方向信道不达标"; }
+    if (!st.ph[2]) { return "卡在 Phase 3：RC 评估 EP 发来的眼图 → 上链路 EP TX → RC RX 方向信道不达标"; }
+    return "四个 Phase 全部完成";
+  }
+  function corStatus() {
+    var v = 0;
+    COR_BITS.forEach(function (b) { if (st.cor[b.bit]) { v = v | b.mask; } });
+    return v >>> 0;
+  }
+  function uncStatus() {
+    var v = 0;
+    UNC_BITS.forEach(function (b) { if (st.unc[b.bit]) { v = v | b.mask; } });
+    return v >>> 0;
+  }
+  function severMask() {
+    var v = 0;
+    UNC_BITS.forEach(function (b) { if (st.unc[b.bit] && st.sever[b.bit]) { v = v | b.mask; } });
+    return v >>> 0;
+  }
+  function severity() {
+    if (uncStatus() !== 0) {
+      return severMask() !== 0 ? "Uncorrectable (Fatal)" : "Uncorrectable (Non-Fatal)";
+    }
+    if (corStatus() !== 0) { return "Corrected"; }
+    return "无错误";
+  }
+  function firstType(bits, map) {
+    for (var i = 0; i < bits.length; i++) {
+      if (map[bits[i].bit]) { return bits[i].type; }
+    }
+    return "Unknown";
+  }
+  function activeMacros() {
+    var out = [];
+    COR_BITS.forEach(function (b) { if (st.cor[b.bit]) { out.push(b); } });
+    UNC_BITS.forEach(function (b) { if (st.unc[b.bit]) { out.push(b); } });
+    return out;
+  }
+
+  /* ---------- 预设与步进 ---------- */
+  function applyPreset(i) {
+    var p = PRESETS[i];
+    st = {
+      presetIdx: i,
+      rcTarget: p.rcTarget,
+      epTarget: p.epTarget,
+      width: p.width,
+      ph: [p.ph[0], p.ph[1], p.ph[2]],
+      cor: {},
+      unc: {},
+      sever: {},
+      count: {},
+      tab: p.tab,
+      corMask: 0x0000e000,
+      uncMask: 0x00000000
+    };
+    COR_BITS.forEach(function (b) {
+      if (p.cor[b.bit]) { st.cor[b.bit] = true; st.count[b.bit] = p.cor[b.bit]; }
+    });
+    UNC_BITS.forEach(function (b) {
+      if (p.unc[b.bit]) { st.unc[b.bit] = true; }
+      if (p.sever[b.bit]) { st.sever[b.bit] = true; }
+    });
+    step = -1;
+    sync();
+  }
+
+  /* ---------- 构建静态 DOM ---------- */
+  function segHtml(act, items) {
+    return items.map(function (it) {
+      return '<button type="button" data-act="' + act + '" data-v="' + it.v + '">' + esc(it.t) + '</button>';
+    }).join("");
+  }
+
+  function buildStatic() {
+    var phtml = '<span class="bar-label">一键预设：</span>';
+    PRESETS.forEach(function (p, i) {
+      phtml += '<button class="preset' + (p.fault ? " fault" : "") + '" type="button" data-act="preset" data-i="' + i + '">' + esc(p.name) + '</button>';
+    });
+    byId("presets").innerHTML = phtml;
+
+    var speedItems = SPEEDS.map(function (v) { return { v: v, t: fmtSpeed(v) }; });
+    byId("controls").innerHTML =
+      '<div class="ctl"><span class="ctl-label">RC LnkCtl2 Target Speed</span><span class="seg" id="seg-rc">' + segHtml("rcTarget", speedItems) + '</span></div>' +
+      '<div class="ctl"><span class="ctl-label">EP LnkCtl2 Target Speed</span><span class="seg" id="seg-ep">' + segHtml("epTarget", speedItems) + '</span></div>' +
+      '<div class="ctl"><span class="ctl-label">LnkSta Width（实际宽度）</span><span class="seg" id="seg-width">' +
+        segHtml("width", [{ v: 4, t: "x4" }, { v: 2, t: "x2" }, { v: 1, t: "x1" }]) + '</span></div>' +
+      '<div class="ctl"><span class="ctl-label">LnkSta2 均衡 Phase</span><span class="seg" id="seg-ph1">' +
+        segHtml("ph0", [{ v: 1, t: "Phase1 +" }, { v: 0, t: "Phase1 -" }]) + '</span>' +
+        '<span class="seg" id="seg-ph2">' + segHtml("ph1", [{ v: 1, t: "Phase2 +" }, { v: 0, t: "Phase2 -" }]) + '</span>' +
+        '<span class="seg" id="seg-ph3">' + segHtml("ph2", [{ v: 1, t: "Phase3 +" }, { v: 0, t: "Phase3 -" }]) + '</span></div>';
+
+    byId("bits-cor").innerHTML = COR_BITS.map(function (b) {
+      return '<div class="bit-row">' +
+        '<input type="checkbox" id="cor-' + b.bit + '" data-act="cor" data-bit="' + b.bit + '">' +
+        '<span class="bitno">bit ' + b.bit + '</span>' +
+        '<span class="bitname">' + esc(b.name) + ' <em>' + esc(b.short) + '</em></span>' +
+        '<code>' + b.macro + '</code>' +
+        '<span class="hex">0x' + hex32(b.mask) + '</span>' +
+        '<input type="number" id="cnt-' + b.bit + '" min="0" step="1" data-act="count" data-bit="' + b.bit + '" title="该类 Corrected 累计计数">' +
+        '</div>';
+    }).join("");
+
+    byId("bits-unc").innerHTML = UNC_BITS.map(function (b) {
+      return '<div class="bit-row unc">' +
+        '<input type="checkbox" id="unc-' + b.bit + '" data-act="unc" data-bit="' + b.bit + '">' +
+        '<span class="bitno">bit ' + b.bit + '</span>' +
+        '<span class="bitname">' + esc(b.name) + ' <em>' + esc(b.short) + '</em></span>' +
+        '<code>' + b.macro + '</code>' +
+        '<span class="hex">0x' + hex32(b.mask) + '</span>' +
+        '<label><input type="checkbox" id="sev-' + b.bit + '" data-act="sever" data-bit="' + b.bit + '">Severity=1</label>' +
+        '</div>';
+    }).join("");
+
+    var chtml = '<span class="bar-label">证据链步进：</span>';
+    var titles = ["① 能力", "② 主动限速", "③ Phase 卡点", "④ AER 趋势", "⑤ dmesg 现场"];
+    titles.forEach(function (t, i) {
+      chtml += '<button class="chip" type="button" data-act="step" data-i="' + i + '">' + esc(t) + '</button>';
+    });
+    chtml += '<button class="ctrl" type="button" data-act="step-prev">← 上一步</button>' +
+             '<button class="ctrl" type="button" data-act="step-next">下一步 →</button>' +
+             '<button class="ctrl" type="button" data-act="step-all">显示全部</button>';
+    byId("stepbar").innerHTML = chtml;
+  }
+
+  /* ---------- 同步（不重建控件，保住焦点） ---------- */
+  function setSeg(id, cur) {
+    var box = byId(id);
+    if (!box) { return; }
+    var btns = box.getElementsByTagName("button");
+    for (var i = 0; i < btns.length; i++) {
+      var v = btns[i].getAttribute("data-v");
+      btns[i].className = (parseFloat(v) === cur) ? "on" : "";
+    }
+  }
+
+  function syncControls() {
+    var presets = byId("presets").getElementsByTagName("button");
+    for (var i = 0; i < presets.length; i++) {
+      var idx = parseInt(presets[i].getAttribute("data-i"), 10);
+      var cls = "preset" + (PRESETS[idx].fault ? " fault" : "");
+      if (idx === st.presetIdx) { cls += " active"; }
+      presets[i].className = cls;
+    }
+    setSeg("seg-rc", st.rcTarget);
+    setSeg("seg-ep", st.epTarget);
+    setSeg("seg-width", st.width);
+    setSeg("seg-ph1", st.ph[0] ? 1 : 0);
+    setSeg("seg-ph2", st.ph[1] ? 1 : 0);
+    setSeg("seg-ph3", st.ph[2] ? 1 : 0);
+    byId("seg-ph1").className = "seg " + (st.ph[0] ? "ok" : "fail");
+    byId("seg-ph2").className = "seg " + (st.ph[1] ? "ok" : "fail");
+    byId("seg-ph3").className = "seg " + (st.ph[2] ? "ok" : "fail");
+
+    COR_BITS.forEach(function (b) {
+      var cb = byId("cor-" + b.bit);
+      var cnt = byId("cnt-" + b.bit);
+      if (cb) { cb.checked = !!st.cor[b.bit]; }
+      if (cnt && document.activeElement !== cnt) { cnt.value = st.count[b.bit] || 0; }
+    });
+    UNC_BITS.forEach(function (b) {
+      var cb = byId("unc-" + b.bit);
+      var sv = byId("sev-" + b.bit);
+      if (cb) { cb.checked = !!st.unc[b.bit]; }
+      if (sv) { sv.checked = !!st.sever[b.bit]; }
+    });
+
+    byId("tab-cor").className = "tab" + (st.tab === "cor" ? " on" : "");
+    byId("tab-unc").className = "tab" + (st.tab === "unc" ? " on" : "");
+    byId("bits-cor").className = "bits" + (st.tab === "cor" ? "" : " hidden");
+    byId("bits-unc").className = "bits" + (st.tab === "unc" ? "" : " hidden");
+
+    var maskBox = byId("aer-mask");
+    if (document.activeElement !== maskBox) {
+      maskBox.value = "0x" + hex32(st.tab === "cor" ? st.corMask : st.uncMask);
+    }
+
+    var chips = byId("stepbar").getElementsByTagName("button");
+    for (var j = 0; j < chips.length; j++) {
+      if (chips[j].getAttribute("data-act") !== "step") { continue; }
+      var si = parseInt(chips[j].getAttribute("data-i"), 10);
+      chips[j].className = "chip" + (si === step ? " on" : "");
+    }
+  }
+
+  function renderLeft() {
+    var n = negotiated();
+    var a = attempted();
+    var eq = eqOK();
+    var cap = "Speed " + fmtSpeed(CAP_SPEED) + ", Width x" + CAP_WIDTH + ", ASPM L0s L1";
+    var cap2 = "Supported Link Speeds: 2.5-16.0GT/s";
+    var sta = "Speed " + fmtSpeed(n) + (speedDown() ? " (downgraded)" : "") +
+              ", Width x" + st.width + (widthDown() ? " (downgraded)" : "");
+    var sta2short = "EqualizationComplete" + (eq ? "+" : "-") +
+               ", Phase1" + (st.ph[0] ? "+" : "-") +
+               ", Phase2" + (st.ph[1] ? "+" : "-") +
+               ", Phase3" + (st.ph[2] ? "+" : "-");
+    var sta2 = "Current De-emphasis Level: -6dB, EqualizationComplete" + (eq ? "+" : "-") +
+               ", EqualizationPhase1" + (st.ph[0] ? "+" : "-") +
+               ", EqualizationPhase2" + (st.ph[1] ? "+" : "-") +
+               ", EqualizationPhase3" + (st.ph[2] ? "+" : "-") +
+               ", LinkEqualizationRequest-";
+    var ctl2short = "Target Link Speed: " + fmtSpeed(a);
+    var ctl2 = ctl2short + ", EnterCompliance- SpeedDis-";
+
+    ["rc", "ep"].forEach(function (side) {
+      byId(side + "-cap").textContent = cap;
+      byId(side + "-cap2").textContent = cap2;
+      byId(side + "-ctl2").textContent = ctl2short;
+      byId(side + "-sta").textContent = sta;
+      byId(side + "-sta2").textContent = sta2short;
+      byId(side + "-ctl2-box").className = "fld" + (limited() ? " warn" : "");
+      byId(side + "-sta-box").className = "fld" + ((speedDown() || widthDown()) ? " bad" : "");
+      byId(side + "-sta2-box").className = "fld" + (eq ? "" : " bad");
+    });
+
+    byId("lspci").textContent =
+      "$ lspci -s 0000:63:00.0 -vvvv | grep -E \"LnkCap|LnkCtl2|LnkSta\"\n" +
+      "LnkCap:\t" + cap + "\n" +
+      "LnkCap2: " + cap2 + "\n" +
+      "LnkCtl2: " + ctl2 + "\n" +
+      "LnkSta:\t" + sta + "\n" +
+      "LnkSta2: " + sta2;
+  }
+
+  function renderAer() {
+    var cs = corStatus();
+    var us = uncStatus();
+    var status = st.tab === "cor" ? cs : us;
+    byId("aer-status").textContent = "0x" + hex32(status);
+    byId("aer-severity").textContent = severity();
+
+    var macros = activeMacros();
+    byId("aer-macros").textContent = macros.length
+      ? macros.map(function (b) { return b.macro; }).join(" | ")
+      : "（无）";
+    byId("aer-macro-list").innerHTML = macros.map(function (b) {
+      return '<span class="macro">' + b.macro + ' = 0x' + hex32(b.mask) + '（bit ' + b.bit + '）</span>';
+    }).join("");
+
+    var lines = [];
+    if (us !== 0) {
+      lines.push("pcieport 0000:60:02.0: AER: Uncorrectable error received: 0000:63:00.0");
+      lines.push("fpga 0000:63:00.0: PCIe Bus Error: severity=" + severity() +
+                 ", type=" + firstType(UNC_BITS, st.unc) + ", (Receiver ID)");
+      lines.push("\tdevice [1a2b:0001] error status/mask=" + hex32(us) + "/" + hex32(st.uncMask));
+      UNC_BITS.forEach(function (b) {
+        if (st.unc[b.bit]) { lines.push("\t[" + b.bit + "] " + b.name); }
+      });
+    }
+    if (cs !== 0) {
+      lines.push("pcieport 0000:60:02.0: AER: Corrected error received: 0000:63:00.0");
+      lines.push("fpga 0000:63:00.0: PCIe Bus Error: severity=Corrected, type=" +
+                 firstType(COR_BITS, st.cor) + ", (Receiver ID)");
+      lines.push("\tdevice [1a2b:0001] error status/mask=" + hex32(cs) + "/" + hex32(st.corMask));
+      COR_BITS.forEach(function (b) {
+        if (st.cor[b.bit]) { lines.push("\t[" + b.bit + "] " + b.name); }
+      });
+    }
+    if (!lines.length) {
+      lines.push("（当前没有任何 AER 错误位被置位，dmesg 无 AER 记录）");
+    }
+    byId("aer-dmesg").textContent = lines.join("\n");
+
+    var sys = [];
+    var cor = [];
+    COR_BITS.forEach(function (b) {
+      if (st.cor[b.bit]) { cor.push(b.short + "+ " + (st.count[b.bit] || 0)); }
+    });
+    sys.push("$ cat /sys/bus/pci/devices/0000:63:00.0/aer_dev_correctable");
+    sys.push(cor.length ? cor.join("\n") : "（各类计数均为 0）");
+    var nonfatal = [];
+    var fatal = [];
+    UNC_BITS.forEach(function (b) {
+      if (!st.unc[b.bit]) { return; }
+      if (st.sever[b.bit]) { fatal.push(b.short + "+ 1"); } else { nonfatal.push(b.short + "+ 1"); }
+    });
+    sys.push("$ cat /sys/bus/pci/devices/0000:63:00.0/aer_dev_nonfatal");
+    sys.push(nonfatal.length ? nonfatal.join("\n") : "（无）");
+    sys.push("$ cat /sys/bus/pci/devices/0000:63:00.0/aer_dev_fatal");
+    sys.push(fatal.length ? fatal.join("\n") : "（无）");
+    byId("aer-sysfs").textContent = sys.join("\n");
+  }
+
+  function chainRows() {
+    var n = negotiated();
+    var a = attempted();
+    var cs = corStatus();
+    var us = uncStatus();
+    var bad = failedPhases();
+    var rows = [];
+
+    rows.push({
+      title: "① 两端 LnkCap / LnkSta（排对端能力瓶颈）",
+      state: "排除",
+      tone: "ok",
+      detail: "RC 与 EP 的 LnkCap 均为 " + fmtSpeed(CAP_SPEED) + " x" + CAP_WIDTH +
+              "；LnkSta 低于它说明是协商结果而非能力瓶颈。"
+    });
+
+    if (limited()) {
+      rows.push({
+        title: "② LnkCap2 / LnkCtl2（排固件或 Target Speed 主动限速）",
+        state: "命中",
+        tone: "warn",
+        detail: "LnkCtl2: Target Link Speed = " + fmtSpeed(a) +
+                "，链路根本没去试 " + fmtSpeed(CAP_SPEED) + " → 速率低不是 SI 故障。"
+      });
+    } else {
+      rows.push({
+        title: "② LnkCap2 / LnkCtl2（排固件或 Target Speed 主动限速）",
+        state: "排除",
+        tone: "ok",
+        detail: "LnkCtl2: Target Link Speed = " + fmtSpeed(a) +
+                "，链路被允许尝试最高速率 → 主动限速这条排除。"
+      });
+    }
+
+    if (bad.length) {
+      rows.push({
+        title: "③ LnkSta2（定 Phase 1/2/3 卡点）",
+        state: "实锤",
+        tone: "fail",
+        detail: "EqualizationComplete-，" + bad.join(" ") + " → " + phaseMeaning() + "。"
+      });
+    } else {
+      rows.push({
+        title: "③ LnkSta2（定 Phase 1/2/3 卡点）",
+        state: "全通过",
+        tone: "ok",
+        detail: "EqualizationComplete+，Phase1/2/3 全 + → 训练走完了。"
+      });
+    }
+
+    if (us !== 0) {
+      rows.push({
+        title: "④ AER sysfs（判信道劣化趋势）",
+        state: "现场",
+        tone: "fail",
+        detail: "Uncorrectable 置位（severity=" + severity() + "）→ 这是事故现场快照，按错误位与 BDF 追现场，不看趋势。"
+      });
+    } else if (cs !== 0) {
+      var parts = [];
+      COR_BITS.forEach(function (b) {
+        if (st.cor[b.bit]) { parts.push(b.short + "+ " + (st.count[b.bit] || 0)); }
+      });
+      rows.push({
+        title: "④ AER sysfs（判信道劣化趋势）",
+        state: "旁证",
+        tone: "warn",
+        detail: "aer_dev_correctable：" + parts.join("、") + " → Corrected 计数上涨是信道劣化的旁证（看趋势，不看单条）。"
+      });
+    } else {
+      rows.push({
+        title: "④ AER sysfs（判信道劣化趋势）",
+        state: "无计数",
+        tone: "ok",
+        detail: "aer_dev_correctable 各类计数均为 0 → 没有信道劣化的旁证。"
+      });
+    }
+
+    if (bad.length) {
+      rows.push({
+        title: "⑤ dmesg（核对链路重训与 AER 报错现场）",
+        state: "实锤",
+        tone: "fail",
+        detail: "pcieport 0000:60:02.0: AER: Corrected error received: 0000:63:00.0（与 LnkSta2 Phase3- 互证：非主动限速）。"
+      });
+    } else if (us !== 0) {
+      rows.push({
+        title: "⑤ dmesg（核对链路重训与 AER 报错现场）",
+        state: "现场",
+        tone: "fail",
+        detail: "AER: Uncorrectable error received: 0000:63:00.0（severity=" + severity() + "）→ 现场在 dmesg 与错误位里。"
+      });
+    } else if (limited()) {
+      rows.push({
+        title: "⑤ dmesg（核对链路重训与 AER 报错现场）",
+        state: "无记录",
+        tone: "ok",
+        detail: "主动限速不会产生 equalization failure / retrain 记录 —— 这正是它与训练失败的区别。"
+      });
+    } else {
+      rows.push({
+        title: "⑤ dmesg（核对链路重训与 AER 报错现场）",
+        state: "无记录",
+        tone: "ok",
+        detail: "dmesg 无 retrain / AER 记录。"
+      });
+    }
+    return rows;
+  }
+
+  function renderChain() {
+    var rows = chainRows();
+    var html = "";
+    rows.forEach(function (r, i) {
+      var cls = "chain-row " + r.tone + (i === step ? " now" : "");
+      var badge = r.tone === "ok" ? "b-green" : (r.tone === "warn" ? "b-amber" : "b-red");
+      html += '<div class="' + cls + '">' +
+        '<div class="c-head"><span class="c-title">' + esc(r.title) + '</span>' +
+        '<span class="badge ' + badge + '">' + esc(r.state) + '</span></div>' +
+        '<div class="c-detail">' + esc(r.detail) + '</div></div>';
+    });
+    byId("chain").innerHTML = html;
+
+    var n = negotiated();
+    var cs = corStatus();
+    var us = uncStatus();
+    var bad = failedPhases();
+    var tone = "ok";
+    var title = "";
+    var note = "";
+    if (bad.length) {
+      tone = "fail";
+      title = "【失败】速率 " + fmtSpeed(CAP_SPEED) + " → " + fmtSpeed(n) + " 且 " + bad.join(" ") + "：训练失败实锤";
+      note = phaseMeaning() + "；去查这条方向的走线长度、连接器插损与信道预算（或换带 retimer 的插槽）。";
+    } else if (limited()) {
+      tone = "warn";
+      title = "【通过】速率低但不是 SI 故障：LnkCtl2 主动限速到 " + fmtSpeed(attempted());
+      note = "Phase1/2/3 全 + 且 AER 无计数 → 链路根本没去试 " + fmtSpeed(CAP_SPEED) + "，去查固件/BIOS 的 Target Link Speed 配置。";
+    } else if (widthDown()) {
+      tone = "warn";
+      title = "【通过】速率正常但宽度降级：Width x" + CAP_WIDTH + " → x" + st.width;
+      note = "Phase 全 + 且 AER 无计数 → 查插槽实际接线、BIOS Bifurcation、设备树 Lane 映射与 Lane 断线。";
+    } else if (us !== 0) {
+      tone = "fail";
+      title = "【失败】链路速率正常但出现 Uncorrectable 错误（severity=" + severity() + "）";
+      note = "Uncorrectable 看现场：错误位与 BDF 就是事故快照；先按 status/mask 定位是哪一类错误，再决定复位或换槽。";
+    } else if (cs !== 0) {
+      tone = "warn";
+      title = "【通过】速率与训练正常，但 Corrected 计数在涨";
+      note = "Corrected 看趋势：计数持续上涨说明信道在劣化，回到决策树查 SI；偶发几条无需动作。";
+    } else {
+      tone = "ok";
+      title = "【通过】链路健康：" + fmtSpeed(n) + " x" + st.width + "，Phase1/2/3 全 +，AER 无计数";
+      note = "与对照实例 NVMe 0000:62:00.0 的状态一致。";
+    }
+    byId("verdict").className = "verdict " + tone;
+    byId("verdict").innerHTML = "<div><div>" + esc(title) + "</div><div class=\"v-note\">" + esc(note) + "</div></div>";
+  }
+
+  function renderExplain() {
+    var box = byId("explain");
+    if (step >= 0) {
+      box.className = "explain";
+      byId("e-title").textContent = "证据链步进：" + ["① 能力", "② 主动限速", "③ Phase 卡点", "④ AER 趋势", "⑤ dmesg 现场"][step];
+      byId("e-desc").textContent = STEP_GUIDE[step];
+      return;
+    }
+    var p = PRESETS[st.presetIdx];
+    box.className = "explain" + (p.fault ? " fault" : "");
+    byId("e-title").textContent = p.name;
+    byId("e-desc").textContent = p.note;
+  }
+
+  function sync() {
+    syncControls();
+    renderLeft();
+    renderAer();
+    renderChain();
+    renderExplain();
+  }
+
+  /* ---------- 事件 ---------- */
+  function findAct(node) {
+    while (node && node !== document.body) {
+      if (node.getAttribute && node.getAttribute("data-act")) { return node; }
+      node = node.parentNode;
+    }
+    return null;
+  }
+
+  function onClick(ev) {
+    var el = findAct(ev.target);
+    if (!el) { return; }
+    var act = el.getAttribute("data-act");
+    var v = el.getAttribute("data-v");
+    var i = el.getAttribute("data-i");
+    var bit = el.getAttribute("data-bit");
+
+    if (act === "preset") { applyPreset(parseInt(i, 10)); return; }
+    if (act === "rcTarget") { st.rcTarget = parseFloat(v); sync(); return; }
+    if (act === "epTarget") { st.epTarget = parseFloat(v); sync(); return; }
+    if (act === "width") { st.width = parseInt(v, 10); sync(); return; }
+    if (act === "ph0") { st.ph[0] = (v === "1"); sync(); return; }
+    if (act === "ph1") { st.ph[1] = (v === "1"); sync(); return; }
+    if (act === "ph2") { st.ph[2] = (v === "1"); sync(); return; }
+    if (act === "tab") { st.tab = v; sync(); return; }
+    if (act === "clear-aer") {
+      st.cor = {}; st.unc = {}; st.sever = {}; st.count = {};
+      sync();
+      return;
+    }
+    if (act === "step") { step = parseInt(i, 10); sync(); return; }
+    if (act === "step-prev") { step = (step <= 0) ? 4 : step - 1; sync(); return; }
+    if (act === "step-next") { step = (step >= 4) ? 0 : step + 1; sync(); return; }
+    if (act === "step-all") { step = -1; sync(); return; }
+    if (act === "cor") {
+      var cb = parseInt(bit, 10);
+      if (st.cor[cb]) { delete st.cor[cb]; } else { st.cor[cb] = true; if (!st.count[cb]) { st.count[cb] = 1; } }
+      sync();
+      return;
+    }
+    if (act === "unc") {
+      var ub = parseInt(bit, 10);
+      if (st.unc[ub]) { delete st.unc[ub]; delete st.sever[ub]; } else { st.unc[ub] = true; }
+      sync();
+      return;
+    }
+    if (act === "sever") {
+      var sb = parseInt(bit, 10);
+      if (st.sever[sb]) { delete st.sever[sb]; } else { st.sever[sb] = true; st.unc[sb] = true; }
+      sync();
+      return;
+    }
+  }
+
+  function onInput(ev) {
+    var el = findAct(ev.target);
+    if (el) {
+      var act = el.getAttribute("data-act");
+      if (act === "count") {
+        var bit = parseInt(el.getAttribute("data-bit"), 10);
+        var val = parseInt(el.value, 10);
+        st.count[bit] = (isNaN(val) || val < 0) ? 0 : val;
+        st.cor[bit] = true;
+        renderLeft();
+        renderAer();
+        renderChain();
+        return;
+      }
+    }
+    if (ev.target && ev.target.id === "aer-mask") {
+      var raw = String(ev.target.value).replace(/^0x/i, "");
+      var parsed = parseInt(raw, 16);
+      if (!isNaN(parsed) && parsed >= 0) {
+        if (st.tab === "cor") { st.corMask = parsed >>> 0; } else { st.uncMask = parsed >>> 0; }
+        renderAer();
+      }
+    }
+  }
+
+  buildStatic();
+  applyPreset(0);
+  document.addEventListener("click", onClick);
+  document.addEventListener("input", onInput);
+})();
+</script>
+</body>
+</html>

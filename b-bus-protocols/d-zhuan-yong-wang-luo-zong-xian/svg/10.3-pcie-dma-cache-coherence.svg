@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 956" style="max-width:1120px;width:100%" font-family="system-ui, 'Microsoft YaHei', 'Segoe UI', sans-serif">
+<title>10.3-pcie-dma-cache-coherence</title>
+<style>svg{color:#1f2328}@media(prefers-color-scheme:dark){svg{color:#e6edf3}}</style>
+<text x="560" y="40" font-size="26" fill="currentColor" font-weight="700" text-anchor="middle">非一致 SoC 上 DMA 的缓存一致性：Clean 与 Invalidate 各管一路</text>
+<text x="560" y="70" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">主实例 NVMe 0000:62:00.0：4 KB Streaming 缓冲（可缓存）＋ 64 B Coherent 描述符（不可缓存）；x86 靠硬件 snooping，不适用本图</text>
+<rect x="45" y="92" width="300" height="158" rx="6" fill="#2563eb" fill-opacity="0.08" stroke="#2563eb" stroke-width="2"/>
+<text x="59" y="118" font-size="16" fill="#2563eb" font-weight="700" text-anchor="start">CPU 核 + L1/L2 Cache</text>
+<text x="59" y="138" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">私有副本：CPU 读写优先命中这里</text>
+<rect x="57" y="148" width="276" height="40" rx="6" fill="#475569" fill-opacity="0.13" stroke="#475569" stroke-width="2"/>
+<text x="195.0" y="173" font-size="12.5" fill="#475569" font-weight="700" text-anchor="middle">Cache Line = 64 B（Write-Back）</text>
+<rect x="57" y="196" width="276" height="40" rx="6" fill="#d97706" fill-opacity="0.13" stroke="#d97706" stroke-width="2"/>
+<text x="195.0" y="221" font-size="12.5" fill="#d97706" font-weight="700" text-anchor="middle">Dirty = 只在 Cache，DRAM 仍是旧值</text>
+<rect x="375" y="92" width="370" height="158" rx="6" fill="#475569" fill-opacity="0.08" stroke="#475569" stroke-width="2"/>
+<text x="389" y="118" font-size="16" fill="#475569" font-weight="700" text-anchor="start">DRAM 物理内存（DMA 看到的唯一真相）</text>
+<text x="389" y="138" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">共享真相：设备 DMA 直访这里</text>
+<rect x="387" y="148" width="346" height="40" rx="6" fill="#7c3aed" fill-opacity="0.13" stroke="#7c3aed" stroke-width="2"/>
+<text x="560.0" y="173" font-size="12.5" fill="#7c3aed" font-weight="700" text-anchor="middle">Coherent 描述符 64 B：不可缓存，双方直访</text>
+<rect x="387" y="196" width="346" height="40" rx="6" fill="#2563eb" fill-opacity="0.13" stroke="#2563eb" stroke-width="2"/>
+<text x="560.0" y="221" font-size="12.5" fill="#2563eb" font-weight="700" text-anchor="middle">Streaming 缓冲 4 KB：可缓存，需手动同步</text>
+<rect x="775" y="92" width="300" height="158" rx="6" fill="#0d9488" fill-opacity="0.08" stroke="#0d9488" stroke-width="2"/>
+<text x="789" y="118" font-size="16" fill="#0d9488" font-weight="700" text-anchor="start">NVMe 0000:62:00.0（Gen4 x4）</text>
+<text x="789" y="138" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">BAR0 = 0xf4000000～0xf4003fff</text>
+<rect x="787" y="148" width="276" height="40" rx="6" fill="#0d9488" fill-opacity="0.13" stroke="#0d9488" stroke-width="2"/>
+<text x="925.0" y="173" font-size="12.5" fill="#0d9488" font-weight="700" text-anchor="middle">DMA 引擎：Memory Read / Write TLP</text>
+<rect x="787" y="196" width="276" height="40" rx="6" fill="#7c3aed" fill-opacity="0.13" stroke="#7c3aed" stroke-width="2"/>
+<text x="925.0" y="221" font-size="12.5" fill="#7c3aed" font-weight="700" text-anchor="middle">MSI-X 表 BAR0+0x2000，PBA +0x3000</text>
+<rect x="30" y="266" width="1060" height="298" rx="6" fill="none" stroke="#2563eb" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="50" y="292" font-size="18" fill="#2563eb" font-weight="700" text-anchor="start">上路 · DMA_TO_DEVICE（发送）：CPU 备好数据 → 设备从 DRAM 读走</text>
+<text x="1075" y="292" font-size="13.5" fill="#d97706" font-weight="700" text-anchor="end">数据流：CPU → DRAM → 设备</text>
+<text x="50" y="314" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">内核 API：dma_map_single(&amp;pdev-&gt;dev, buf, 4096, DMA_TO_DEVICE) —— map 时按方向执行 Clean，把 Dirty 行刷回 DRAM</text>
+<rect x="45" y="328" width="300" height="170" rx="6" fill="#2563eb" fill-opacity="0.1" stroke="#2563eb" stroke-width="2"/>
+<text x="59" y="352" font-size="15" fill="#2563eb" font-weight="700" text-anchor="start">① CPU 侧：写缓冲 + Clean</text>
+<text x="59" y="376" font-size="13" fill="currentColor" font-weight="400" text-anchor="start">CPU 写 4 KB 到缓冲区，命中 Cache</text>
+<text x="59" y="396" font-size="13" fill="currentColor" font-weight="400" text-anchor="start">Cache Line = Dirty（DRAM 仍是旧值）</text>
+<text x="59" y="416" font-size="13" fill="currentColor" font-weight="400" text-anchor="start">② dma_map_single(…, DMA_TO_DEVICE)</text>
+<text x="59" y="436" font-size="13" fill="currentColor" font-weight="400" text-anchor="start">Clean：Dirty 行刷回 DRAM → Clean</text>
+<rect x="57" y="452" width="276" height="30" rx="6" fill="#d97706" fill-opacity="0.16" stroke="#d97706" stroke-width="2"/>
+<text x="195.0" y="472" font-size="12" fill="#d97706" font-weight="700" text-anchor="middle">所有权：CPU 拥有 → 借给设备</text>
+<rect x="375" y="328" width="370" height="170" rx="6" fill="#475569" fill-opacity="0.1" stroke="#475569" stroke-width="2"/>
+<text x="389" y="352" font-size="15" fill="#475569" font-weight="700" text-anchor="start">DRAM 物理内存（4 KB Streaming 缓冲）</text>
+<text x="389" y="376" font-size="13" fill="currentColor" font-weight="400" text-anchor="start">Clean 之前：DRAM 里还是旧数据</text>
+<text x="389" y="396" font-size="13" fill="currentColor" font-weight="400" text-anchor="start">Clean 之后：DRAM = 新数据，与 Cache 一致</text>
+<text x="389" y="416" font-size="13" fill="currentColor" font-weight="400" text-anchor="start">64 B 描述符在 Coherent 区：始终一致</text>
+<text x="389" y="436" font-size="13" fill="currentColor" font-weight="400" text-anchor="start">设备 DMA 只认 DRAM 这一份</text>
+<rect x="387" y="452" width="346" height="30" rx="6" fill="#475569" fill-opacity="0.16" stroke="#475569" stroke-width="2"/>
+<text x="560.0" y="472" font-size="12" fill="#475569" font-weight="700" text-anchor="middle">设备视角：总线地址（物理地址或 IOVA）</text>
+<rect x="775" y="328" width="300" height="170" rx="6" fill="#0d9488" fill-opacity="0.1" stroke="#0d9488" stroke-width="2"/>
+<text x="789" y="352" font-size="15" fill="#0d9488" font-weight="700" text-anchor="start">③④ 设备侧：门铃 + DMA 读</text>
+<text x="789" y="376" font-size="13" fill="currentColor" font-weight="400" text-anchor="start">③ CPU 写 BAR0 门铃（MMIO）启动 DMA</text>
+<text x="789" y="396" font-size="13" fill="currentColor" font-weight="400" text-anchor="start">④ DMA 引擎发 Memory Read TLP</text>
+<text x="789" y="416" font-size="13" fill="currentColor" font-weight="400" text-anchor="start">从 DRAM 读走 4 KB 新数据</text>
+<text x="789" y="436" font-size="13" fill="currentColor" font-weight="400" text-anchor="start">（设备看不到 CPU 的 Cache）</text>
+<rect x="787" y="452" width="276" height="30" rx="6" fill="#d97706" fill-opacity="0.16" stroke="#d97706" stroke-width="2"/>
+<text x="925.0" y="472" font-size="12" fill="#d97706" font-weight="700" text-anchor="middle">所有权：设备借用期间 CPU 禁止读写</text>
+<line x1="347.0" y1="413.0" x2="364.0" y2="413.0" stroke="#d97706" stroke-width="3"/>
+<polygon points="373.0,413.0 364.0,417.9 364.0,408.1" fill="#d97706"/>
+<line x1="747.0" y1="413.0" x2="764.0" y2="413.0" stroke="#d97706" stroke-width="3"/>
+<polygon points="773.0,413.0 764.0,417.9 764.0,408.1" fill="#d97706"/>
+<rect x="45" y="508" width="1030" height="46" rx="6" fill="#b91c1c" fill-opacity="0.1" stroke="#b91c1c" stroke-width="2"/>
+<text x="560" y="537" font-size="13.5" fill="#b91c1c" font-weight="700" text-anchor="middle">【漏 Clean】没调 dma_map_single 或方向写错 → DRAM 停在旧数据 → NVMe 从 DRAM 读走旧数据：发送内容错乱且不报错</text>
+<rect x="30" y="580" width="1060" height="298" rx="6" fill="none" stroke="#0d9488" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="50" y="606" font-size="18" fill="#0d9488" font-weight="700" text-anchor="start">下路 · DMA_FROM_DEVICE（接收）：设备写 DRAM → CPU 读回前先 Invalidate</text>
+<text x="1075" y="606" font-size="13.5" fill="#d97706" font-weight="700" text-anchor="end">数据流：设备 → DRAM → CPU</text>
+<text x="50" y="628" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">内核 API：dma_sync_single_for_cpu(&amp;pdev-&gt;dev, dma, 4096, DMA_FROM_DEVICE) —— 按方向执行 Invalidate，作废 Cache 旧副本</text>
+<rect x="45" y="642" width="300" height="170" rx="6" fill="#2563eb" fill-opacity="0.1" stroke="#2563eb" stroke-width="2"/>
+<text x="59" y="666" font-size="15" fill="#2563eb" font-weight="700" text-anchor="start">③④ CPU 侧：Invalidate + 读</text>
+<text x="59" y="690" font-size="13" fill="currentColor" font-weight="400" text-anchor="start">③ dma_sync_single_for_cpu(…, </text>
+<text x="59" y="710" font-size="13" fill="currentColor" font-weight="400" text-anchor="start">DMA_FROM_DEVICE) → Invalidate</text>
+<text x="59" y="730" font-size="13" fill="currentColor" font-weight="400" text-anchor="start">作废 Cache 旧行，读穿透到 DRAM</text>
+<text x="59" y="750" font-size="13" fill="currentColor" font-weight="400" text-anchor="start">④ CPU 读到 4 KB 新数据</text>
+<rect x="57" y="766" width="276" height="30" rx="6" fill="#d97706" fill-opacity="0.16" stroke="#d97706" stroke-width="2"/>
+<text x="195.0" y="786" font-size="12" fill="#d97706" font-weight="700" text-anchor="middle">所有权：设备交回 → CPU 重新拥有</text>
+<rect x="375" y="642" width="370" height="170" rx="6" fill="#475569" fill-opacity="0.1" stroke="#475569" stroke-width="2"/>
+<text x="389" y="666" font-size="15" fill="#475569" font-weight="700" text-anchor="start">DRAM 物理内存（4 KB Streaming 缓冲）</text>
+<text x="389" y="690" font-size="13" fill="currentColor" font-weight="400" text-anchor="start">设备写入后：DRAM = 新数据</text>
+<text x="389" y="710" font-size="13" fill="currentColor" font-weight="400" text-anchor="start">但 CPU 的 Cache 里还留着旧副本</text>
+<text x="389" y="730" font-size="13" fill="currentColor" font-weight="400" text-anchor="start">两份数据不一致 → 必须软件介入</text>
+<text x="389" y="750" font-size="13" fill="currentColor" font-weight="400" text-anchor="start">64 B 描述符在 Coherent 区：不受影响</text>
+<rect x="387" y="766" width="346" height="30" rx="6" fill="#475569" fill-opacity="0.16" stroke="#475569" stroke-width="2"/>
+<text x="560.0" y="786" font-size="12" fill="#475569" font-weight="700" text-anchor="middle">设备视角：总线地址（物理地址或 IOVA）</text>
+<rect x="775" y="642" width="300" height="170" rx="6" fill="#0d9488" fill-opacity="0.1" stroke="#0d9488" stroke-width="2"/>
+<text x="789" y="666" font-size="15" fill="#0d9488" font-weight="700" text-anchor="start">①② 设备侧：DMA 写 + MSI-X</text>
+<text x="789" y="690" font-size="13" fill="currentColor" font-weight="400" text-anchor="start">① DMA 引擎发 Memory Write TLP</text>
+<text x="789" y="710" font-size="13" fill="currentColor" font-weight="400" text-anchor="start">把 4 KB 新数据写进 DRAM</text>
+<text x="789" y="730" font-size="13" fill="currentColor" font-weight="400" text-anchor="start">② 发 MSI-X：写 BAR0+0x2000 表项</text>
+<text x="789" y="750" font-size="13" fill="currentColor" font-weight="400" text-anchor="start">指向的地址（Posted Write）通知 CPU</text>
+<rect x="787" y="766" width="276" height="30" rx="6" fill="#d97706" fill-opacity="0.16" stroke="#d97706" stroke-width="2"/>
+<text x="925.0" y="786" font-size="12" fill="#d97706" font-weight="700" text-anchor="middle">所有权：设备写完 → 交回 CPU</text>
+<line x1="773.0" y1="727.0" x2="756.0" y2="727.0" stroke="#d97706" stroke-width="3"/>
+<polygon points="747.0,727.0 756.0,722.0 756.0,732.0" fill="#d97706"/>
+<line x1="373.0" y1="727.0" x2="356.0" y2="727.0" stroke="#d97706" stroke-width="3"/>
+<polygon points="347.0,727.0 356.0,722.0 356.0,732.0" fill="#d97706"/>
+<rect x="45" y="822" width="1030" height="46" rx="6" fill="#b91c1c" fill-opacity="0.1" stroke="#b91c1c" stroke-width="2"/>
+<text x="560" y="851" font-size="13.5" fill="#b91c1c" font-weight="700" text-anchor="middle">【漏 Invalidate】少调 dma_sync_single_for_cpu → CPU 命中 Cache 里的旧副本，读到旧数据：偶发、与负载相关、最难查</text>
+<text x="560" y="910" font-size="15" fill="currentColor" font-weight="700" text-anchor="middle">只有 DRAM 是 CPU 与设备共享的唯一一份；Cache 是 CPU 私有副本——何时对齐，完全由驱动调用的 DMA API 与方向参数决定。</text>
+<text x="560" y="936" font-size="14" fill="#b91c1c" font-weight="400" text-anchor="middle">红线：map 与 unmap 之间缓冲区归设备所有，CPU 不得读写；Coherent 区无需同步，Streaming 区每次传输前后都必须同步。</text>
+</svg>

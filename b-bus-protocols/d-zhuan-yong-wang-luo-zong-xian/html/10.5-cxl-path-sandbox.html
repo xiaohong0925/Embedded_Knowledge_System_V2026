@@ -1,0 +1,727 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CXL 访存路径对比与 Linux 三层判活沙盘</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:#ffffff;--panel:#f6f8fa;--panel2:#eef2f7;--text:#1f2328;--muted:#57606a;--line:#cbd5e1;
+  --blue:#2563eb;--blue-bg:#dbeafe;--blue-border:#60a5fa;
+  --teal:#0d9488;--teal-bg:#ccfbf1;--teal-border:#2dd4bf;
+  --amber:#d97706;--amber-bg:#fef3c7;--amber-border:#fbbf24;
+  --purple:#7c3aed;--purple-bg:#ede9fe;--purple-border:#a78bfa;
+  --green:#15803d;--green-bg:#dcfce7;--green-border:#4ade80;
+  --red:#b91c1c;--red-bg:#fee2e2;--red-border:#f87171;
+  --slate:#475569;--slate-bg:#e2e8f0;--slate-border:#94a3b8;
+}
+@media(prefers-color-scheme:dark){
+  :root{
+    --bg:#0d1117;--panel:#161b22;--panel2:#1f2733;--text:#e6edf3;--muted:#8b949e;--line:#30363d;
+    --blue:#58a6ff;--blue-bg:#13233a;--blue-border:#1f6feb;
+    --teal:#39d353;--teal-bg:#122d25;--teal-border:#2ea043;
+    --amber:#e3b341;--amber-bg:#34260f;--amber-border:#9e6a03;
+    --purple:#bc8cff;--purple-bg:#271c3a;--purple-border:#8957e5;
+    --green:#56d364;--green-bg:#122d1f;--green-border:#238636;
+    --red:#ff7b72;--red-bg:#381619;--red-border:#f85149;
+    --slate:#9aa7b4;--slate-bg:#1f2733;--slate-border:#4a5568;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;padding:12px 16px 12px;background:var(--bg);color:var(--text);
+  font:13.5px/1.5 system-ui,"Microsoft YaHei","Segoe UI",sans-serif}
+h1{margin:0 0 2px;font-size:16px;line-height:1.4}
+.sub{margin:0 0 8px;font-size:12.5px;color:var(--muted)}
+.sub code,.foot code,.why code,.c-cmd code{font-family:ui-monospace,Consolas,monospace;background:var(--panel2);padding:0 4px;border-radius:3px}
+button{font:inherit;cursor:pointer}
+.bar{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-bottom:7px}
+.bar-label{font-size:12px;font-weight:700;color:var(--muted)}
+.preset{border:1px solid var(--line);background:var(--panel);color:var(--text);
+  padding:4px 9px;border-radius:6px;font-size:12px;font-weight:600}
+.preset:hover{border-color:var(--blue-border)}
+.preset.active{background:var(--blue);color:#fff;border-color:var(--blue)}
+.preset.fault.active{background:var(--red);border-color:var(--red)}
+.explain{border-radius:7px;border-left:4px solid var(--blue);background:var(--blue-bg);padding:8px 12px;margin-bottom:8px}
+.explain .e-title{font-weight:700;font-size:13.5px;margin-bottom:2px}
+.explain .e-desc{font-size:13px}
+.explain.fault{border-left-color:var(--red);background:var(--red-bg)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start;margin-bottom:10px}
+.card{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:10px 11px;margin-bottom:10px}
+.grid .card{margin-bottom:0}
+.card h3{margin:0 0 7px;font-size:13.5px;display:flex;justify-content:space-between;align-items:center;gap:6px}
+.badge{display:inline-block;padding:1px 7px;border-radius:99px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.b-blue{background:var(--blue-bg);color:var(--blue);border:1px solid var(--blue-border)}
+.b-teal{background:var(--teal-bg);color:var(--teal);border:1px solid var(--teal-border)}
+.b-amber{background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber-border)}
+.b-purple{background:var(--purple-bg);color:var(--purple);border:1px solid var(--purple-border)}
+.b-green{background:var(--green-bg);color:var(--green);border:1px solid var(--green-border)}
+.b-red{background:var(--red-bg);color:var(--red);border:1px solid var(--red-border)}
+.b-slate{background:var(--slate-bg);color:var(--slate);border:1px solid var(--slate-border)}
+.tabs{display:flex;gap:5px;margin-bottom:7px}
+.tab{border:1px solid var(--line);background:var(--bg);color:var(--muted);padding:4px 10px;border-radius:6px;font-size:12.5px;font-weight:600}
+.tab.on{background:var(--purple-bg);border-color:var(--purple-border);color:var(--purple)}
+.ctl{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:6px}
+.ctl-label{font-size:12px;font-weight:700;color:var(--muted);min-width:64px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{border:0;border-right:1px solid var(--line);background:var(--bg);color:var(--text);
+  padding:4px 10px;font-size:12.5px;font-weight:600}
+.seg button:last-child{border-right:0}
+.seg button:hover{color:var(--blue)}
+.seg button.on{background:var(--blue);color:#fff}
+.ctrl{border:1px solid var(--line);background:var(--bg);color:var(--text);padding:3px 9px;border-radius:5px;font-size:12px;font-weight:600}
+.ctrl:hover{border-color:var(--blue);color:var(--blue)}
+.ctrl.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+.stepbar{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-bottom:6px}
+.chip{border:1px solid var(--line);background:var(--bg);color:var(--muted);padding:2px 9px;border-radius:99px;font-size:12px}
+.chip.done{background:var(--green-bg);border-color:var(--green-border);color:var(--green)}
+.chip.on{background:var(--blue-bg);border-color:var(--blue);color:var(--blue);font-weight:700}
+.hop{border:1px solid var(--line);border-left:4px solid var(--slate-border);background:var(--bg);
+  border-radius:6px;padding:6px 9px;margin-top:6px}
+.hop .h-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.hop .h-name{font-size:12.5px;font-weight:700}
+.hop .h-who{font-size:12px;color:var(--muted);margin-top:1px}
+.hop .h-detail{font-size:12.5px;margin-top:2px}
+.hop .h-cost{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:var(--muted);margin-top:2px}
+.hop.pending{opacity:.62}
+.hop.done{border-left-color:var(--green)}
+.hop.now{border-left-color:var(--blue);box-shadow:0 0 0 2px var(--blue-border)}
+.hop.done .h-name{color:var(--green)}
+.meter{border:1px solid var(--line);background:var(--bg);border-radius:6px;height:16px;overflow:hidden;margin-top:8px}
+.meter-fill{height:100%;background:var(--blue);opacity:.55}
+.meter.teal .meter-fill{background:var(--teal)}
+.meter-num{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:3px;
+  font-family:ui-monospace,Consolas,monospace}
+table.cmp{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:4px}
+table.cmp th,table.cmp td{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}
+table.cmp th{background:var(--panel2);font-weight:700;white-space:nowrap}
+table.cmp td code{font-family:ui-monospace,Consolas,monospace;background:var(--panel2);padding:0 3px;border-radius:3px}
+.chain-row{border:1px solid var(--line);border-left:4px solid var(--slate);background:var(--bg);
+  border-radius:6px;padding:6px 9px;margin-top:6px}
+.chain-row .c-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.chain-row .c-title{font-size:12.5px;font-weight:700}
+.chain-row .c-cmd{font-size:12px;color:var(--muted);margin-top:2px}
+.chain-row .c-detail{font-size:12.5px;color:var(--muted);margin-top:2px}
+.chain-row.ok{border-left-color:var(--green)}
+.chain-row.warn{border-left-color:var(--amber)}
+.chain-row.fail{border-left-color:var(--red)}
+.chain-row.skip{border-left-color:var(--slate-border);opacity:.9}
+.chain-row.fault{box-shadow:0 0 0 2px var(--red-border)}
+.c-kv{display:flex;gap:8px;font-size:12.5px;margin-top:4px}
+.c-kv .k{flex:none;width:62px;font-weight:700;color:var(--muted)}
+.c-kv .v{flex:1}
+.chain-row.fail .c-kv .k{color:var(--red)}
+pre{margin:5px 0 0;padding:7px 9px;border:1px solid var(--line);background:var(--bg);border-radius:6px;
+  font-family:ui-monospace,Consolas,monospace;font-size:12px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
+.verdict{display:flex;align-items:flex-start;gap:8px;border:1.5px solid var(--line);background:var(--bg);
+  border-radius:7px;padding:8px 11px;margin-top:9px;font-size:13px;font-weight:700;color:var(--muted)}
+.verdict.ok{border-color:var(--green-border);background:var(--green-bg);color:var(--green)}
+.verdict.warn{border-color:var(--amber-border);background:var(--amber-bg);color:var(--amber)}
+.verdict.fail{border-color:var(--red-border);background:var(--red-bg);color:var(--red)}
+.verdict .v-note{font-weight:400;font-size:12.5px;margin-top:3px;color:var(--text)}
+.why{border:1px solid var(--line);background:var(--bg);border-radius:7px;padding:8px 11px;margin-top:9px}
+.why h4{margin:0 0 4px;font-size:13px;color:var(--red)}
+.why ul{margin:0;padding-left:18px;font-size:12.5px;line-height:1.65}
+.foot{font-size:11.5px;color:var(--muted);line-height:1.55;margin-top:8px}
+.hidden{display:none}
+noscript{display:block;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:10px 12px;margin-top:8px;font-size:13px}
+noscript p{margin:6px 0}
+@media(prefers-color-scheme:dark){
+  .preset.active,.seg button.on,.ctrl.primary{color:#0d1117}
+}
+</style>
+</head>
+<body>
+
+<h1>CXL 访存路径对比与 Linux 三层判活沙盘</h1>
+<p class="sub">统一实例：<code>0000:c1:00.0</code>（PCIe Gen5 x8 / CXL 2.0 Type 3，256 GB DDR5，系统物理地址窗口 <code>0x2080000000–0x607fffffff</code>）。模式 A 逐跳对比“传统 PCIe 显式 DMA”与“CXL.mem load 直达”；模式 B 演练 <code>lspci → cxl list → daxctl → numactl</code> 的分层归因。</p>
+
+<div class="tabs" id="modes">
+  <button class="tab on" type="button" data-act="mode" data-v="A">模式 A：访存路径逐跳对比</button>
+  <button class="tab" type="button" data-act="mode" data-v="B">模式 B：Linux 三层判活故障归因</button>
+</div>
+
+<!-- ================= 模式 A ================= -->
+<div id="panel-A">
+  <div class="bar" id="ctl-A"></div>
+  <div class="stepbar" id="steps-A"></div>
+
+  <div class="explain" id="explain-A" aria-live="polite">
+    <div class="e-title" id="eA-title">—</div>
+    <div class="e-desc" id="eA-desc">—</div>
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <h3><span>传统 PCIe：显式 DMA 搬运（BAR / MMIO + 描述符）</span><span class="badge b-blue">软件全程参与</span></h3>
+      <div id="hops-dma"></div>
+      <div class="meter"><div class="meter-fill" id="meter-dma" style="width:0%"></div></div>
+      <div class="meter-num"><span id="cum-dma">累计 0.0 μs</span><span id="tot-dma">一轮合计约 3.5 μs</span></div>
+    </section>
+
+    <section class="card">
+      <h3><span>CXL.mem：CPU 普通 load 直达设备内存</span><span class="badge b-teal">硬件译码，软件不参与</span></h3>
+      <div id="hops-cxl"></div>
+      <div class="meter teal"><div class="meter-fill" id="meter-cxl" style="width:0%"></div></div>
+      <div class="meter-num"><span id="cum-cxl">累计 0 ns</span><span id="tot-cxl">一次往返约 220 ns</span></div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h3><span>两条路径的本质差异（结论表）</span><span class="badge b-slate">模型差异，不是数字差异</span></h3>
+    <table class="cmp">
+      <thead>
+        <tr><th>维度</th><th>传统 PCIe 显式 DMA</th><th>CXL.mem 主机直读设备内存</th></tr>
+      </thead>
+      <tbody>
+        <tr><th>谁发起</th><td>软件发起：驱动写描述符 + 写 Doorbell，设备被动取任务</td><td>CPU 发起：一条普通 <code>load</code>，硬件译码器接力</td></tr>
+        <tr><th>指令序列</th><td>MMIO 写寄存器 + DMA 读写 + 中断/轮询，跨两个地址世界</td><td>与访问本地 DDR 的指令序列完全一样，没有编程模型差异</td></tr>
+        <tr><th>软件参与</th><td>每一轮都要重走描述符 → Doorbell → 搬运 → 中断</td><td>零参与：没有描述符、没有 Doorbell、没有中断</td></tr>
+        <tr><th>单次耗时</th><td>微秒级（本例教学量级约 3.5 μs / 轮）</td><td>百纳秒级（本例约 220 ns，落在 170~250 ns 区间）</td></tr>
+        <tr><th>对治的问题</th><td>——（这是 10.1~10.4 的既有模型）</td><td>内存墙（内存挂上总线扩展）与内存孤岛（免显式搬运）</td></tr>
+        <tr><th>落地形态</th><td>所有 PCIe 设备（NVMe、网卡、采集卡）</td><td>Type 3 内存扩展卡（<code>io + mem</code>），唯一大规模出货</td></tr>
+      </tbody>
+    </table>
+    <div class="foot">
+      量级口径：正文按“DMA 搬运是微秒级、缓存一致的内存访问是百纳秒级”概括两者差距——差的是模型，不只是数字。
+      高频小块交换时，DMA 每轮的固定开销（描述符 + Doorbell + 中断）无法摊薄，差距被进一步放大；
+      本沙盘的 3.5 μs / 220 ns 是教学实例的量级示意，不是实测值。延迟区间：本地 DDR 约 80~140 ns，
+      CXL 内存约 170~400 ns（经 Switch 或池化 Fabric 会更高）。
+    </div>
+  </section>
+</div>
+
+<!-- ================= 模式 B ================= -->
+<div id="panel-B">
+  <div class="bar" id="presets"></div>
+  <div class="stepbar" id="pathbar"></div>
+
+  <div class="explain" id="explain-B" aria-live="polite">
+    <div class="e-title" id="eB-title">—</div>
+    <div class="e-desc" id="eB-desc">—</div>
+  </div>
+
+  <div id="layers"></div>
+
+  <div class="verdict" id="verdict-B">—</div>
+
+  <div class="why">
+    <h4>为什么不能跳层查</h4>
+    <ul>
+      <li>每一层只回答自己那一个问题：<code>lspci</code> 回答“设备枚举到了吗”，<code>cxl list</code> 回答“CXL 协议层协商起来了吗”，<code>daxctl</code> 回答“这段内存上线了吗”，<code>numactl</code> / <code>free</code> 回答“系统真的多了这些内存吗”。</li>
+      <li>上游没通，下游必然为空：<code>cxl list</code> 空的时候去查 <code>daxctl</code>，得到的仍是空输出——那是“上游没到”，不是“下游也坏了”。</li>
+      <li>反向同样成立：<code>lspci</code> 可见 + 链路满速满宽，不等于 CXL 可用（BIOS 未使能、DVSEC 被固件隐藏、代次不匹配都会让第 2 层空手而归）。</li>
+      <li>三层各有独立工具与日志，混着查会把“BIOS 没开 CXL”误判成“驱动坏了”，把“region 没建”误判成“内存卡坏了”。</li>
+    </ul>
+  </div>
+
+  <div class="foot">
+    读法：点上方四个预设切换故障层级，红色高亮的就是断点层；断点层下游会标为“未执行（上游未通）”。
+    命令输出为教学简化示例（BDF、容量、节点号取自本节实例，设备 ID 为占位），字段形态对齐
+    <code>lspci -vvvv</code> / <code>cxl list</code> / <code>daxctl list</code> / <code>numactl -H</code> 的真实输出结构。
+    前置条件：CXL 子系统自 5.12 进主线，5.15~6.x 持续完善；老内核（5.4 / 5.10 LTS）功能残缺，
+    搭环境第一动作是确认内核版本与 <code>CONFIG_CXL_*</code> / <code>CONFIG_DEV_DAX_KMEM</code>，而不是先插卡。
+  </div>
+</div>
+
+<noscript>
+  <strong>本沙盘需要 JavaScript 才能交互；以下是完整文字版结论。</strong>
+
+  <p><strong>统一实例：</strong><code>0000:c1:00.0</code>（PCIe Gen5 x8 / CXL 2.0 Type 3，256 GB DDR5），系统物理地址窗口 <code>0x2080000000–0x607fffffff</code>（长度 <code>0x4000000000</code> ＝ 256 GB），卡上 DPA 范围 <code>0x0–0x3fffffffff</code>。</p>
+
+  <p><strong>模式 A · 传统 PCIe 显式 DMA 五跳（微秒级，教学量级约 3.5 μs / 轮）：</strong>① 驱动在主机内存描述符环里写好源地址、长度、方向（约 0.3 μs）；② CPU 通过 MMIO 写设备 BAR 的 Doorbell，把任务推给设备（约 0.4 μs）；③ 设备 DMA 读主机内存取描述符（约 0.8 μs）；④ 设备在设备内存与主机内存之间搬运真正的数据载荷（约 1.2 μs）；⑤ MSI-X 中断或驱动轮询完成位，CPU 才知道数据到了（约 0.8 μs）。</p>
+
+  <p><strong>模式 A · CXL.mem 五跳（百纳秒级，本例往返约 220 ns）：</strong>① CPU 用普通 <code>load</code> 访问物理地址 <code>0x2880000000</code>，指令序列与访问本地 DDR 完全一样（约 15 ns）；② 主机侧 Root Decoder（<code>decoder0.0</code>）比对窗口 <code>0x2080000000–0x607fffffff</code>，命中即判归 CXL 设备（约 25 ns）；③ 地址封装成 CXL.mem Flit 经 PCIe Gen5 x8 链路送到设备，68 B Flit 复用 io / cache / mem 三类流量（约 90 ns）；④ 设备侧 Endpoint Decoder（<code>decoder2.0</code>）转成 DPA：<code>0x2880000000 − 0x2080000000 ＝ 0x800000000</code>（约 25 ns）；⑤ 卡内 DDR5 控制器读颗粒，数据原路返回 CPU 核（约 65 ns）。</p>
+
+  <p><strong>模式 A · 结论：</strong>PCIe 显式 DMA 每一轮都要重走“描述符 → Doorbell → 搬运 → 中断”，软件全程参与、跨两个地址世界；CXL.mem 只有硬件译码器接力，软件零参与，编程模型与本地 DDR 无差别。差距是模型差异：DMA 是微秒级、缓存一致的内存访问是百纳秒级；高频小块交换时 DMA 的固定开销无法摊薄，差距进一步放大。延迟口径：本地 DDR 约 80~140 ns，CXL 内存约 170~400 ns（直连 Gen5 x8 约 170~250 ns，经 Switch 或池化 Fabric 更高）。</p>
+
+  <p><strong>模式 B · ① 正常闭环（四层全绿）：</strong><code>lspci</code> 可见 <code>c1:00.0 Memory controller [0502]</code>，<code>LnkSta: Speed 32GT/s, Width x8</code>，CXL 能力结构被识别（CXL 2.0 / Type 3）；<code>cxl list</code> 给出 <code>memdev mem0</code>（<code>ram_size 274877906944</code> ＝ 256 GiB）与 decoder 链 root <code>decoder0.0</code> → endpoint <code>decoder2.0</code> → <code>mem0</code>；<code>daxctl list</code> 出现 <code>dax0.0</code>，<code>daxctl reconfigure-device --mode=system-ram dax0.0</code> 成功；<code>numactl -H</code> 多出 Node 2（无 CPU、262144 MB），<code>free -h</code> 总量增加 256 GiB。</p>
+
+  <p><strong>模式 B · ② <code>lspci</code> 不可见：</strong>关键特征是 BDF 都不存在——设备根本没被枚举，CXL 能力结构无从谈起。归因到物理层 / 链路层：第一动作是回 B-D.10.4 读 Root Port 的 <code>LnkCap</code> / <code>LnkSta</code>（速率与宽度）、<code>LnkSta2</code>（均衡 Phase）与 AER 计数，确认插槽支持 CXL（Gen4 插槽跑不了 CXL）、BIOS 已使能、retimer / 线缆 / 金手指正常。下游三层全部标为“未执行（上游未通）”，不要跳层去查 <code>cxl list</code>。</p>
+
+  <p><strong>模式 B · ③ <code>lspci</code> 可见但 <code>cxl list</code> 空：</strong>关键特征是 PCIe 层完全正常（满速满宽、AER 无计数），但配置空间里没有 CXL DVSEC、<code>cxl list</code> 返回 <code>[]</code>。归因到 CXL 协议层：第一动作是查 BIOS 的 CXL 使能与 HDM 窗口分配、DVSEC 是否被固件隐藏、内核版本（≥ 5.12）与 <code>CONFIG_CXL_PCI</code> / <code>CONFIG_CXL_MEM</code>，并确认代次匹配。下游 <code>daxctl</code> / <code>numactl</code> 无对象属正常。</p>
+
+  <p><strong>模式 B · ④ <code>cxl list</code> 正常但 <code>daxctl</code> 上线失败：</strong>关键特征是 <code>memdev</code> 与 decoder 链都在，但 <code>dax0.0</code> 切不到 <code>system-ram</code>（或 region 未创建时根本没有 <code>dax0.0</code>）。归因到地址译码与内核配置：第一动作是查 <code>cxl list</code> 里有没有 <code>region0</code>（没有就 <code>cxl create-region</code>），再查 <code>CONFIG_DEV_DAX_KMEM</code> / <code>CONFIG_DEV_DAX</code> 与内核版本，最后确认 <code>dax0.0</code> 没被占用（mount / fuser）。此时 <code>numactl -H</code> 里不会出现 Node 2，<code>free -h</code> 总量不变。</p>
+
+  <p><strong>判活路径一句话：</strong><code>lspci</code>（枚举到了吗）→ <code>cxl list</code>（协议层协商起来了吗）→ <code>daxctl</code>（内存上线了吗）→ <code>numactl</code> / <code>free</code>（系统真的多了这些内存吗）。每一层只回答自己的问题，断点层的下游必然为空。</p>
+</noscript>
+
+<script>
+(function () {
+  "use strict";
+
+  var PATHS = {
+    dma: {
+      unit: "μs",
+      total: 3.5,
+      totalText: "一轮合计约 3.5 μs",
+      hops: [
+        { name: "① 驱动写描述符", who: "CPU（驱动）", tag: "主机内存写",
+          detail: "驱动在主机内存的描述符环里填好源地址、长度、方向", cost: 0.3 },
+        { name: "② 写 Doorbell", who: "CPU → 设备 BAR", tag: "MMIO 写",
+          detail: "MMIO 写设备寄存器，告诉设备“去取描述符”", cost: 0.4 },
+        { name: "③ 设备取描述符", who: "设备（DMA 读）", tag: "DMA 读主机内存",
+          detail: "设备读主机内存里的描述符，解析出搬运任务", cost: 0.8 },
+        { name: "④ DMA 搬运数据", who: "设备（DMA 读写）", tag: "DMA 写主机内存",
+          detail: "设备在设备内存与主机内存之间搬数据（真正的有效载荷）", cost: 1.2 },
+        { name: "⑤ 中断 / 轮询完成", who: "设备 → CPU", tag: "MSI-X",
+          detail: "MSI-X 中断或驱动轮询完成位，CPU 才知道数据到了", cost: 0.8 }
+      ]
+    },
+    cxl: {
+      unit: "ns",
+      total: 220,
+      totalText: "一次往返约 220 ns",
+      hops: [
+        { name: "① CPU 普通 load", who: "CPU 核", tag: "load 0x2880000000",
+          detail: "指令序列与访问本地 DDR 完全一样，没有 MMIO / 描述符 / Doorbell", cost: 15 },
+        { name: "② Root Decoder 命中", who: "decoder0.0（主机侧）", tag: "HDM 窗口比对",
+          detail: "比对窗口 0x2080000000–0x607fffffff，命中 → 这段地址归 CXL 设备", cost: 25 },
+        { name: "③ CXL.mem Flit 上链路", who: "PCIe Gen5 x8", tag: "68 B Flit 复用",
+          detail: "封装成 CXL.mem Flit 送到设备；电气层原样复用 10.4（均衡 / retimer / AER）", cost: 90 },
+        { name: "④ Endpoint Decoder 转 DPA", who: "decoder2.0（设备侧）", tag: "DPA 0x800000000",
+          detail: "0x2880000000 − 0x2080000000 ＝ DPA 0x800000000（窗口内第 32 GB）", cost: 25 },
+        { name: "⑤ DDR5 控制器取数并返回", who: "卡内 DRAM 颗粒", tag: "原路返回 CPU",
+          detail: "读 DDR5 颗粒，数据经 Endpoint Decoder → Flit → Root Decoder 回到 CPU 核", cost: 65 }
+      ]
+    }
+  };
+
+  var INSIGHT = [
+    "两条路径都还没开始。点“下一步”或“自动播放”逐跳推进；也可以直接点下面的跳数小圆点。",
+    "起点就分开了：PCIe 路径第一跳是软件动作（驱动写描述符），CXL.mem 第一跳是一条普通 load 指令。",
+    "PCIe 侧要靠 MMIO 写 Doorbell 把任务推给设备；CXL.mem 侧是主机侧译码器在比对地址窗口，全程没有软件参与。",
+    "PCIe 侧设备反过来读主机内存（DMA 读）；CXL.mem 侧是译码命中后把请求打包成 Flit 送上链路。",
+    "PCIe 侧真正搬数据的是设备；CXL.mem 侧设备侧译码器把系统物理地址转成 DPA，落在卡上内存。",
+    "PCIe 侧要靠中断或轮询才知道完成；CXL.mem 侧数据原路返回，CPU 的 load 指令直接拿到结果。"
+  ];
+
+  var FINAL_NOTE = "【通过】两条路径都走完：PCIe 显式 DMA 一轮约 3.5 μs（教学量级），CXL.mem 一次 load 往返约 220 ns。" +
+    "差距来自固定开销——描述符、Doorbell、中断每一轮都要重走一遍，而 CXL.mem 只有硬件译码器接力。";
+
+  var LAYERS = [
+    { title: "第 1 层：lspci 可见性", scope: "物理层 / 链路层 / 枚举", cmd: "lspci | grep -i cxl" },
+    { title: "第 2 层：cxl list 拓扑", scope: "CXL 协议层（BIOS / DVSEC / 代次）", cmd: "cxl list" },
+    { title: "第 3 层：daxctl 上线", scope: "地址译码（decoder / region）与内核配置", cmd: "daxctl list / reconfigure-device" },
+    { title: "第 4 层：numactl / free 闭环", scope: "上线闭环（NUMA 节点 / 容量）", cmd: "numactl -H ; free -h" }
+  ];
+
+  var LSPCI_OK =
+    "$ lspci -s 0000:c1:00.0\n" +
+    "c1:00.0 Memory controller [0502]: Device 1e98:0d01 (rev 01)\n" +
+    "$ lspci -s 0000:c1:00.0 -vvvv | grep -E \"LnkSta|CXL\"\n" +
+    "LnkSta: Speed 32GT/s, Width x8\n" +
+    "CXL: CXL 2.0, Device Type 3 (Memory Expansion)";
+
+  var CXL_LIST_OK =
+    "$ cxl list\n" +
+    "[\n" +
+    "  {\n" +
+    "    \"memdevs\":[\n" +
+    "      {\"memdev\":\"mem0\",\"pmem_size\":0,\"ram_size\":274877906944,\n" +
+    "       \"health\":{\"health_status\":\"ok\"}}\n" +
+    "    ]\n" +
+    "  }\n" +
+    "]\n" +
+    "# 译码器链（教学简化）\n" +
+    "root decoder0.0  →  endpoint decoder2.0  →  memdev mem0";
+
+  var DAXCTL_OK =
+    "$ daxctl list\n" +
+    "dax0.0\n" +
+    "  modes: [ 'system-ram' ]\n" +
+    "  target_node: 2\n" +
+    "  size: 256.00 GiB\n" +
+    "$ daxctl reconfigure-device --mode=system-ram dax0.0\n" +
+    "（成功，无输出）";
+
+  var NUMACTL_OK =
+    "$ numactl -H\n" +
+    "available: 3 nodes (0-2)\n" +
+    "node 0 cpus: 0-31     node 0 size: 258048 MB\n" +
+    "node 1 cpus: 32-63    node 1 size: 258048 MB\n" +
+    "node 2 cpus:          node 2 size: 262144 MB\n" +
+    "$ free -h | head -2\n" +
+    "              total        used        free\n" +
+    "Mem:          760Gi       512Gi       248Gi   # 上线后比之前多 256 GiB";
+
+  var SKIP_DOWN = {
+    out: "（无对象：上游层未通，这一条命令必然是空输出）",
+    feature: "上游没通，下游必然为空——空输出不是“下游也坏了”，是“上游没到”。",
+    action: "先修断点层，不要跳层查。"
+  };
+
+  var CASES = [
+    {
+      name: "① 正常闭环：四层全绿",
+      fault: false,
+      breakLayer: -1,
+      note: "健康基线：设备枚举可见、链路满速满宽、CXL 能力结构被识别，decoder 链完整，DAX 上线为 system-ram，OS 里多出无 CPU 的 NUMA Node 2。",
+      layers: [
+        { state: "ok", out: LSPCI_OK,
+          feature: "BDF 可见 + 链路满速满宽（32 GT/s x8）+ CXL 能力结构被识别。",
+          action: "无需动作；继续看 cxl list。" },
+        { state: "ok", out: CXL_LIST_OK,
+          feature: "decoder 链完整（root → endpoint → memdev），memdev 容量 256 GiB。",
+          action: "无需动作；继续 daxctl 上线。" },
+        { state: "ok", out: DAXCTL_OK,
+          feature: "region0 已建立 → dax0.0 出现，模式切到 system-ram，target_node 指向 Node 2。",
+          action: "无需动作；确认内核已开 CONFIG_DEV_DAX_KMEM。" },
+        { state: "ok", out: NUMACTL_OK,
+          feature: "Node 2 无 CPU、容量 262144 MB（256 GiB）；free 总量增加 256 GiB。",
+          action: "无需动作；按冷热分层策略做 NUMA 绑定。" }
+      ],
+      verdict: {
+        tone: "ok",
+        title: "【通过】四层全绿：CXL 内存已闭环上线",
+        note: "应用视角就是普通系统内存——不需要改代码，受益的是内存容量敏感型负载（内存数据库、虚拟化宿主、AI 推理 KV cache）。"
+      }
+    },
+    {
+      name: "② lspci 不可见 → 回 10.4 查链路",
+      fault: true,
+      breakLayer: 0,
+      note: "断点在第 1 层：设备根本没被枚举。PCIe 层就没通，CXL 能力结构无从谈起，下游三层必然为空。",
+      layers: [
+        { state: "fail",
+          out: "$ lspci -s 0000:c1:00.0\n（无输出）\n$ lspci | grep -i cxl\n（无输出）",
+          feature: "BDF 都不存在——设备没被枚举到，连配置空间都没读到。",
+          action: "回 B-D.10.4：读 Root Port 的 LnkCap / LnkSta（速率与宽度）、LnkSta2（均衡 Phase）与 AER 计数；确认插槽支持 CXL（Gen4 插槽跑不了 CXL）、BIOS 已使能、retimer / 线缆 / 金手指正常。" },
+        { state: "skip", out: SKIP_DOWN.out, feature: SKIP_DOWN.feature, action: SKIP_DOWN.action },
+        { state: "skip", out: SKIP_DOWN.out, feature: SKIP_DOWN.feature, action: SKIP_DOWN.action },
+        { state: "skip", out: SKIP_DOWN.out, feature: SKIP_DOWN.feature, action: SKIP_DOWN.action }
+      ],
+      verdict: {
+        tone: "fail",
+        title: "【失败】第 1 层：物理层 / 链路层——设备没枚举",
+        note: "第一动作是按 10.4 的降速定位五源证据链（能力 / 主动限速 / Phase 卡点 / AER 趋势 / dmesg 现场）查链路；不要先去查 cxl list 或驱动。"
+      }
+    },
+    {
+      name: "③ lspci 可见但 cxl list 空 → BIOS / DVSEC / 代次",
+      fault: true,
+      breakLayer: 1,
+      note: "断点在第 2 层：PCIe 层完全正常，但 CXL 协议层没协商起来。这是“lspci 可见 ≠ CXL 可用”的典型场景。",
+      layers: [
+        { state: "ok",
+          out: "$ lspci -s 0000:c1:00.0\n" +
+               "c1:00.0 Memory controller [0502]: Device 1e98:0d01 (rev 01)\n" +
+               "$ lspci -s 0000:c1:00.0 -vvvv | grep -E \"LnkSta|CXL\"\n" +
+               "LnkSta: Speed 32GT/s, Width x8\n" +
+               "（没有 CXL 能力结构那一行）",
+          feature: "链路满速满宽、AER 无计数，但配置空间里看不到 CXL DVSEC。",
+          action: "这一层已通过；问题在下一层，去查 BIOS 与内核。" },
+        { state: "fail",
+          out: "$ cxl list\n[]\n" +
+               "$ ls /sys/bus/cxl/devices/\n（只有 root0，没有 memdev / endpoint decoder）\n" +
+               "$ dmesg | grep -i cxl\n（无 cxl 相关记录）",
+          feature: "cxl list 空：PCIe 枚举成功，但 CXL 协议层没建立拓扑。",
+          action: "查 BIOS 的 CXL 使能与 HDM 窗口分配、DVSEC 是否被固件隐藏、内核版本（≥ 5.12）与 CONFIG_CXL_PCI / CONFIG_CXL_MEM；确认代次匹配（Gen4 插槽跑不了 CXL）。" },
+        { state: "skip", out: "（无 region / dax 设备：cxl list 为空，daxctl 没有对象）",
+          feature: "上游 cxl list 空 → DAX 必然没有 dax0.0。",
+          action: "先修第 2 层，不要跳层查 daxctl。" },
+        { state: "skip", out: "（numactl -H 仍是 2 个节点；free 总量未变）",
+          feature: "没有 region 就没有内存上线，自然没有新 NUMA 节点。",
+          action: "先修第 2 层。" }
+      ],
+      verdict: {
+        tone: "fail",
+        title: "【失败】第 2 层：CXL 协议层——BIOS 使能 / DVSEC / 代次 / 内核配置",
+        note: "关键判据：PCIe 层正常不等于 CXL 层正常。第一动作是查 BIOS CXL 使能与 HDM 窗口，再核对内核版本与 CONFIG_CXL_* 开关。"
+      }
+    },
+    {
+      name: "④ cxl list 正常但 daxctl 上线失败 → Decoder / Region 或 CONFIG_DEV_DAX_KMEM",
+      fault: true,
+      breakLayer: 2,
+      note: "断点在第 3 层：拓扑都在，但内存没上线。cxl list 正常只说明“拓扑在”，不说明“内存已上线”。",
+      layers: [
+        { state: "ok", out: LSPCI_OK,
+          feature: "枚举、链路与 CXL 能力结构都正常。",
+          action: "无需动作；继续看 cxl list。" },
+        { state: "ok", out: CXL_LIST_OK,
+          feature: "memdev mem0（256 GiB）与 decoder 链都在；注意看有没有 region0。",
+          action: "确认 decoder 链是否已组装成 region（没有就 cxl create-region）。" },
+        { state: "fail",
+          out: "$ daxctl list\n" +
+               "dax0.0\n" +
+               "  modes: [ 'devdax' ]\n" +
+               "  size: 256.00 GiB\n" +
+               "$ daxctl reconfigure-device --mode=system-ram dax0.0\n" +
+               "dax0.0: error: cannot reconfigure device to system-ram: unsupported\n" +
+               "$ dmesg | grep -i dax\n" +
+               "dax: dax0.0: system-ram mode requires CONFIG_DEV_DAX_KMEM",
+          feature: "dax0.0 存在但切不到 system-ram（只有 devdax）；region 未创建时则根本没有 dax0.0。",
+          action: "① 查 decoder 链与 region（cxl list 里有没有 region0，没有就 cxl create-region）；② 查内核 CONFIG_DEV_DAX_KMEM / CONFIG_DEV_DAX 与版本；③ 确认 dax0.0 没被占用（mount / fuser）。" },
+        { state: "skip", out: "$ numactl -H\navailable: 2 nodes (0-1)\n$ free -h | head -2\n（Mem 总量与上线前一致）",
+          feature: "没上线就没有 NUMA Node 2，free 总量不变。",
+          action: "先修第 3 层，再回来确认 Node 2 出现。" }
+      ],
+      verdict: {
+        tone: "fail",
+        title: "【失败】第 3 层：地址译码（decoder / region）或内核配置（CONFIG_DEV_DAX_KMEM）",
+        note: "第一动作按顺序排查：region 是否组装 → CONFIG_DEV_DAX_KMEM / CONFIG_DEV_DAX 与内核版本 → dax0.0 是否被占用。"
+      }
+    }
+  ];
+
+  var MAX_STEP = 6;          // 5 跳 + 完成态
+  var mode = "A";
+  var step = 0;
+  var timer = null;
+  var speed = 900;
+  var caseIdx = 0;
+
+  /* ---------- 工具 ---------- */
+  function byId(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+  function fmt(v, unit) {
+    return (unit === "μs") ? v.toFixed(1) + " μs" : v.toFixed(0) + " ns";
+  }
+  function cumOf(key, s) {
+    var p = PATHS[key];
+    var t = 0;
+    for (var i = 0; i < s && i < p.hops.length; i++) { t += p.hops[i].cost; }
+    return t;
+  }
+  function hopState(i) {
+    if (step >= MAX_STEP) { return "done"; }
+    if (i < step - 1) { return "done"; }
+    if (i === step - 1) { return "now"; }
+    return "pending";
+  }
+  function stateBadge(st) {
+    if (st === "done") { return { cls: "b-green", text: "已完成" }; }
+    if (st === "now") { return { cls: "b-blue", text: "当前跳" }; }
+    return { cls: "b-slate", text: "未开始" };
+  }
+
+  /* ---------- 模式 A ---------- */
+  function buildA() {
+    var ctl = '<span class="bar-label">播放控制：</span>' +
+      '<button class="ctrl primary" type="button" data-act="step-next">下一步 →</button>' +
+      '<button class="ctrl" type="button" data-act="play" id="btn-play">自动播放</button>' +
+      '<button class="ctrl" type="button" data-act="finish">直接看结论</button>' +
+      '<button class="ctrl" type="button" data-act="reset">重置</button>' +
+      '<span class="ctl-label" style="margin-left:6px">速度</span>' +
+      '<span class="seg" id="seg-speed">' +
+      '<button type="button" data-act="speed" data-v="1500">慢</button>' +
+      '<button type="button" data-act="speed" data-v="900">中</button>' +
+      '<button type="button" data-act="speed" data-v="450">快</button>' +
+      '</span>';
+    byId("ctl-A").innerHTML = ctl;
+
+    var chips = '<span class="bar-label">跳数：</span>';
+    for (var i = 1; i <= 5; i++) {
+      chips += '<button class="chip" type="button" data-act="jump" data-i="' + i + '">第 ' + i + ' 跳</button>';
+    }
+    chips += '<button class="chip" type="button" data-act="jump" data-i="6">全部完成</button>';
+    byId("steps-A").innerHTML = chips;
+  }
+
+  function renderPath(key) {
+    var p = PATHS[key];
+    var html = "";
+    p.hops.forEach(function (h, i) {
+      var st = hopState(i);
+      var b = stateBadge(st);
+      html += '<div class="hop ' + st + '">' +
+        '<div class="h-head"><span class="h-name">' + esc(h.name) + '</span>' +
+        '<span class="badge ' + b.cls + '">' + b.text + '</span></div>' +
+        '<div class="h-who">' + esc(h.who) + ' ｜ ' + esc(h.tag) + '</div>' +
+        '<div class="h-detail">' + esc(h.detail) + '</div>' +
+        '<div class="h-cost">本跳约 ' + fmt(h.cost, p.unit) + '</div>' +
+        '</div>';
+    });
+    byId("hops-" + key).innerHTML = html;
+
+    var done = (step >= MAX_STEP) ? p.hops.length : step;
+    var c = cumOf(key, done);
+    var pct = Math.round((c / p.total) * 100);
+    byId("meter-" + key).style.width = pct + "%";
+    byId("cum-" + key).textContent = "累计 " + fmt(c, p.unit);
+    byId("tot-" + key).textContent = p.totalText;
+  }
+
+  function renderA() {
+    renderPath("dma");
+    renderPath("cxl");
+
+    var playBtn = byId("btn-play");
+    if (playBtn) { playBtn.textContent = timer ? "暂停" : "自动播放"; }
+
+    var seg = byId("seg-speed");
+    if (seg) {
+      var btns = seg.getElementsByTagName("button");
+      for (var i = 0; i < btns.length; i++) {
+        btns[i].className = (parseInt(btns[i].getAttribute("data-v"), 10) === speed) ? "on" : "";
+      }
+    }
+
+    var chips = byId("steps-A").getElementsByTagName("button");
+    for (var j = 0; j < chips.length; j++) {
+      var idx = parseInt(chips[j].getAttribute("data-i"), 10);
+      var cls = "chip";
+      if (step >= MAX_STEP) { cls += (idx === MAX_STEP) ? " on" : " done"; }
+      else if (idx < step) { cls += " done"; }
+      else if (idx === step) { cls += " on"; }
+      chips[j].className = cls;
+    }
+
+    var box = byId("explain-A");
+    if (step === 0) {
+      box.className = "explain";
+      byId("eA-title").textContent = "初始状态：两条路径都还没开始";
+      byId("eA-desc").textContent = INSIGHT[0];
+    } else if (step >= MAX_STEP) {
+      box.className = "explain";
+      byId("eA-title").textContent = "【通过】两条路径都走完：PCIe 约 3.5 μs / 轮，CXL.mem 约 220 ns / 次";
+      byId("eA-desc").textContent = FINAL_NOTE;
+    } else {
+      var d = PATHS.dma.hops[step - 1];
+      var c = PATHS.cxl.hops[step - 1];
+      box.className = "explain";
+      byId("eA-title").textContent = "第 " + step + " 跳 / 共 5 跳";
+      byId("eA-desc").textContent =
+        "PCIe：" + d.name + "（" + d.who + "，约 " + fmt(d.cost, "μs") + "）；" +
+        "CXL.mem：" + c.name + "（" + c.who + "，约 " + fmt(c.cost, "ns") + "）。" +
+        INSIGHT[step];
+    }
+  }
+
+  function stopPlay() {
+    if (timer) { clearInterval(timer); timer = null; }
+  }
+  function startPlay() {
+    stopPlay();
+    if (step >= MAX_STEP) { step = 0; }
+    timer = setInterval(function () {
+      if (step >= MAX_STEP) { stopPlay(); renderA(); return; }
+      step += 1;
+      if (step >= MAX_STEP) { stopPlay(); }
+      renderA();
+    }, speed);
+    renderA();
+  }
+
+  /* ---------- 模式 B ---------- */
+  function buildB() {
+    var html = '<span class="bar-label">故障预设：</span>';
+    CASES.forEach(function (c, i) {
+      html += '<button class="preset' + (c.fault ? " fault" : "") + '" type="button" ' +
+        'data-act="case" data-i="' + i + '">' + esc(c.name) + '</button>';
+    });
+    byId("presets").innerHTML = html;
+  }
+
+  function badgeForState(st) {
+    if (st === "ok") { return { cls: "b-green", text: "【通过】" }; }
+    if (st === "fail") { return { cls: "b-red", text: "【失败】" }; }
+    return { cls: "b-slate", text: "未执行（上游未通）" };
+  }
+
+  function renderB() {
+    var c = CASES[caseIdx];
+
+    var presets = byId("presets").getElementsByTagName("button");
+    for (var i = 0; i < presets.length; i++) {
+      var idx = parseInt(presets[i].getAttribute("data-i"), 10);
+      var cls = "preset" + (CASES[idx].fault ? " fault" : "");
+      if (idx === caseIdx) { cls += " active"; }
+      presets[i].className = cls;
+    }
+
+    var bar = "";
+    for (var k = 0; k < LAYERS.length; k++) {
+      var st = c.layers[k].state;
+      var bcls = st === "ok" ? "b-green" : (st === "fail" ? "b-red" : "b-slate");
+      var label = st === "ok" ? "通过" : (st === "fail" ? "失败" : "未执行");
+      bar += '<span class="badge ' + bcls + '">' + (k + 1) + " " + label + '</span>';
+      if (k < LAYERS.length - 1) { bar += '<span class="bar-label">→</span>'; }
+    }
+    byId("pathbar").innerHTML = '<span class="bar-label">判活路径：</span>' + bar;
+
+    var box = byId("explain-B");
+    box.className = "explain" + (c.fault ? " fault" : "");
+    byId("eB-title").textContent = c.name;
+    byId("eB-desc").textContent = c.note;
+
+    var html = "";
+    for (var n = 0; n < LAYERS.length; n++) {
+      var L = LAYERS[n];
+      var data = c.layers[n];
+      var bd = badgeForState(data.state);
+      var rowCls = "chain-row " + data.state + (n === c.breakLayer ? " fault" : "");
+      html += '<div class="' + rowCls + '">' +
+        '<div class="c-head"><span class="c-title">' + esc(L.title) + "（" + esc(L.scope) + '）</span>' +
+        '<span class="badge ' + bd.cls + '">' + bd.text + '</span></div>' +
+        '<div class="c-cmd">命令：<code>' + esc(L.cmd) + '</code></div>' +
+        '<pre>' + esc(data.out) + '</pre>' +
+        '<div class="c-kv"><span class="k">关键特征</span><span class="v">' + esc(data.feature) + '</span></div>' +
+        '<div class="c-kv"><span class="k">第一动作</span><span class="v">' + esc(data.action) + '</span></div>' +
+        '</div>';
+    }
+    byId("layers").innerHTML = html;
+
+    var v = byId("verdict-B");
+    v.className = "verdict " + c.verdict.tone;
+    v.innerHTML = '<div><div>' + esc(c.verdict.title) + '</div>' +
+      '<div class="v-note">' + esc(c.verdict.note) + '</div></div>';
+  }
+
+  /* ---------- 模式切换与事件 ---------- */
+  function setMode(m) {
+    mode = m;
+    if (m !== "A") { stopPlay(); }
+    var tabs = byId("modes").getElementsByTagName("button");
+    for (var i = 0; i < tabs.length; i++) {
+      tabs[i].className = "tab" + (tabs[i].getAttribute("data-v") === m ? " on" : "");
+    }
+    byId("panel-A").className = (m === "A") ? "" : "hidden";
+    byId("panel-B").className = (m === "B") ? "" : "hidden";
+    if (m === "A") { renderA(); } else { renderB(); }
+  }
+
+  function findAct(node) {
+    while (node && node !== document.body) {
+      if (node.getAttribute && node.getAttribute("data-act")) { return node; }
+      node = node.parentNode;
+    }
+    return null;
+  }
+
+  function onClick(ev) {
+    var el = findAct(ev.target);
+    if (!el) { return; }
+    var act = el.getAttribute("data-act");
+    var v = el.getAttribute("data-v");
+    var i = el.getAttribute("data-i");
+
+    if (act === "mode") { setMode(v); return; }
+    if (act === "step-next") {
+      stopPlay();
+      step = (step >= MAX_STEP) ? MAX_STEP : step + 1;
+      renderA();
+      return;
+    }
+    if (act === "play") {
+      if (timer) { stopPlay(); renderA(); } else { startPlay(); }
+      return;
+    }
+    if (act === "finish") { stopPlay(); step = MAX_STEP; renderA(); return; }
+    if (act === "reset") { stopPlay(); step = 0; renderA(); return; }
+    if (act === "jump") { stopPlay(); step = parseInt(i, 10); renderA(); return; }
+    if (act === "speed") { speed = parseInt(v, 10); if (timer) { startPlay(); } else { renderA(); } return; }
+    if (act === "case") { caseIdx = parseInt(i, 10); renderB(); return; }
+  }
+
+  buildA();
+  buildB();
+  setMode("A");
+  document.addEventListener("click", onClick);
+})();
+</script>
+</body>
+</html>

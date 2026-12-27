@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1190" role="img" style="max-width:1400px;width:100%">
+<title>一次 DMA 搬运的 6 步时间线与清理红线</title>
+<text x="700" y="42" font-size="25" fill="currentColor" font-weight="700" text-anchor="middle">一次 DMA 搬运的 6 步软硬件协作时间线与超时 / 卸载清理红线</text>
+<text x="700" y="74" font-size="15" fill="currentColor" font-weight="400" text-anchor="middle">统一实例：0000:01:00.0 主机 → 卡方向 4 KB 搬运（DMA_TO_DEVICE）；描述符环 ring_dma 用一致性 DMA，数据缓冲 data_dma 用流式 DMA</text>
+<rect x="25" y="100" width="180" height="52" rx="6" fill="#475569" fill-opacity="0.08" stroke="#475569" stroke-width="1.5"/>
+<text x="115" y="124" font-size="14" fill="#475569" font-weight="700" text-anchor="middle">时间顺序</text>
+<text x="115" y="144" font-size="12" fill="#475569" font-weight="400" text-anchor="middle">自上而下 ↓</text>
+<rect x="215" y="100" width="380" height="52" rx="6" fill="#2563eb" fill-opacity="0.16" stroke="#2563eb" stroke-width="2"/>
+<text x="229" y="124" font-size="14.5" fill="#2563eb" font-weight="700" text-anchor="start">驱动 CPU 侧</text>
+<text x="229" y="144" font-size="12" fill="currentColor" font-weight="400" text-anchor="start">ep_dma_send() / ep_irq_handler()</text>
+<rect x="610" y="100" width="380" height="52" rx="6" fill="#7c3aed" fill-opacity="0.16" stroke="#7c3aed" stroke-width="2"/>
+<text x="624" y="124" font-size="14.5" fill="#7c3aed" font-weight="700" text-anchor="start">主机 DRAM 内存</text>
+<text x="624" y="144" font-size="12" fill="currentColor" font-weight="400" text-anchor="start">ring_dma（Coherent）/ data_dma（Streaming）</text>
+<rect x="1005" y="100" width="370" height="52" rx="6" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="2"/>
+<text x="1019" y="124" font-size="14.5" fill="#0d9488" font-weight="700" text-anchor="start">FPGA EP 硬件</text>
+<text x="1019" y="144" font-size="12" fill="currentColor" font-weight="400" text-anchor="start">BAR0 寄存器 / DMA 引擎 / MSI-X</text>
+<rect x="25" y="165" width="1350" height="100" rx="6" fill="#475569" fill-opacity="0.04" stroke="#475569" stroke-width="1"/>
+<rect x="35" y="177" width="70" height="28" rx="5" fill="#2563eb" fill-opacity="0.2" stroke="#2563eb" stroke-width="1.5"/>
+<text x="70" y="196" font-size="13" fill="#2563eb" font-weight="700" text-anchor="middle">步骤 1</text>
+<text x="35" y="227" font-size="13" fill="currentColor" font-weight="700" text-anchor="start">映射数据缓冲</text>
+<text x="35" y="247" font-size="12" fill="#475569" font-weight="400" text-anchor="start">Cache Clean 移交所有权</text>
+<line x1="70" y1="257" x2="70.0" y2="283.6" stroke="#475569" stroke-width="2"/>
+<polygon points="70.0,288.0 66.5,280.8 73.5,280.8" fill="#475569"/>
+<rect x="215" y="173" width="380" height="84" rx="6" fill="#2563eb" fill-opacity="0.12" stroke="#2563eb" stroke-width="2"/>
+<text x="227" y="205" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">dma_map_single(dev, buf, 4096, DMA_TO_DEVICE)</text>
+<text x="227" y="227" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">Cache Clean：把 CPU 写过的 Cache Line 刷回内存</text>
+<text x="227" y="249" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">拿到总线地址 data_dma，数据所有权交给设备</text>
+<rect x="610" y="173" width="380" height="84" rx="6" fill="#475569" fill-opacity="0.03" stroke="#475569" stroke-width="1.2" stroke-dasharray="7 5"/>
+<text x="622" y="205" font-size="12" fill="#475569" font-weight="400" text-anchor="start">data_dma 指向的 4 KB 缓冲</text>
+<text x="622" y="227" font-size="12" fill="#475569" font-weight="400" text-anchor="start">此刻归设备所有：CPU 不再直接改写</text>
+<rect x="1005" y="173" width="370" height="84" rx="6" fill="#475569" fill-opacity="0.03" stroke="#475569" stroke-width="1.2" stroke-dasharray="7 5"/>
+<text x="1190.0" y="219.0" font-size="12" fill="#475569" font-weight="400" text-anchor="middle">（空闲：等门铃）</text>
+<rect x="25" y="280" width="1350" height="100" rx="6" fill="#475569" fill-opacity="0.04" stroke="#475569" stroke-width="1"/>
+<rect x="35" y="292" width="70" height="28" rx="5" fill="#2563eb" fill-opacity="0.2" stroke="#2563eb" stroke-width="1.5"/>
+<text x="70" y="311" font-size="13" fill="#2563eb" font-weight="700" text-anchor="middle">步骤 2</text>
+<text x="35" y="342" font-size="13" fill="currentColor" font-weight="700" text-anchor="start">填描述符 + 写屏障</text>
+<text x="35" y="362" font-size="12" fill="#475569" font-weight="400" text-anchor="start">小端 cpu_to_le32</text>
+<line x1="70" y1="372" x2="70.0" y2="398.6" stroke="#475569" stroke-width="2"/>
+<polygon points="70.0,403.0 66.5,395.8 73.5,395.8" fill="#475569"/>
+<rect x="215" y="288" width="380" height="84" rx="6" fill="#2563eb" fill-opacity="0.12" stroke="#2563eb" stroke-width="2"/>
+<text x="227" y="320" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">写 Coherent 描述符 ring[0]（cpu_to_le32 小端）</text>
+<text x="227" y="342" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">dma_wmb()：确保描述符先对设备可见</text>
+<text x="227" y="364" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">此刻还没碰 MMIO 寄存器</text>
+<rect x="610" y="288" width="380" height="84" rx="6" fill="#7c3aed" fill-opacity="0.12" stroke="#7c3aed" stroke-width="2"/>
+<text x="622" y="320" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">ring[0] = {addr_lo, addr_hi, len=4096, flags=VALID}</text>
+<text x="622" y="342" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">一致性内存：CPU 写完 EP 直接可见，无需同步</text>
+<text x="622" y="364" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">环长期共享，数据缓冲只归本次搬运</text>
+<rect x="1005" y="288" width="370" height="84" rx="6" fill="#475569" fill-opacity="0.03" stroke="#475569" stroke-width="1.2" stroke-dasharray="7 5"/>
+<text x="1190.0" y="334.0" font-size="12" fill="#475569" font-weight="400" text-anchor="middle">（尚未收到任务）</text>
+<rect x="25" y="395" width="1350" height="100" rx="6" fill="#475569" fill-opacity="0.04" stroke="#475569" stroke-width="1"/>
+<rect x="35" y="407" width="70" height="28" rx="5" fill="#2563eb" fill-opacity="0.2" stroke="#2563eb" stroke-width="1.5"/>
+<text x="70" y="426" font-size="13" fill="#2563eb" font-weight="700" text-anchor="middle">步骤 3</text>
+<text x="35" y="457" font-size="13" fill="currentColor" font-weight="700" text-anchor="start">写环基址 + 按门铃</text>
+<text x="35" y="477" font-size="12" fill="#475569" font-weight="400" text-anchor="start">Posted Write 触发边沿</text>
+<line x1="70" y1="487" x2="70.0" y2="513.6" stroke="#475569" stroke-width="2"/>
+<polygon points="70.0,518.0 66.5,510.8 73.5,510.8" fill="#475569"/>
+<rect x="215" y="403" width="380" height="84" rx="6" fill="#2563eb" fill-opacity="0.12" stroke="#2563eb" stroke-width="2"/>
+<text x="227" y="435" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">writel() 写 DESC_LO/HI 环基址与 DESC_NUM</text>
+<text x="227" y="457" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">再写 CTRL_ENABLE | CTRL_DMA_START 门铃</text>
+<text x="227" y="479" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">Posted Write：写完即返回，CPU 进入休眠</text>
+<rect x="610" y="403" width="380" height="84" rx="6" fill="#475569" fill-opacity="0.03" stroke="#475569" stroke-width="1.2" stroke-dasharray="7 5"/>
+<text x="800.0" y="449.0" font-size="12" fill="#475569" font-weight="400" text-anchor="middle">（内容不变）</text>
+<rect x="1005" y="403" width="370" height="84" rx="6" fill="#475569" fill-opacity="0.03" stroke="#475569" stroke-width="1.2" stroke-dasharray="7 5"/>
+<text x="1017" y="435" font-size="12" fill="#475569" font-weight="400" text-anchor="start">BAR0 看到 CTRL 位翻转 → 门铃边沿触发</text>
+<text x="1017" y="457" font-size="12" fill="#475569" font-weight="400" text-anchor="start">DMA 引擎开始取描述符</text>
+<rect x="25" y="510" width="1350" height="100" rx="6" fill="#475569" fill-opacity="0.04" stroke="#475569" stroke-width="1"/>
+<rect x="35" y="522" width="70" height="28" rx="5" fill="#0d9488" fill-opacity="0.2" stroke="#0d9488" stroke-width="1.5"/>
+<text x="70" y="541" font-size="13" fill="#0d9488" font-weight="700" text-anchor="middle">步骤 4</text>
+<text x="35" y="572" font-size="13" fill="currentColor" font-weight="700" text-anchor="start">EP 读环并搬运 4 KB</text>
+<text x="35" y="592" font-size="12" fill="#475569" font-weight="400" text-anchor="start">上行 MRd TLP</text>
+<line x1="70" y1="602" x2="70.0" y2="628.6" stroke="#475569" stroke-width="2"/>
+<polygon points="70.0,633.0 66.5,625.8 73.5,625.8" fill="#475569"/>
+<rect x="215" y="518" width="380" height="84" rx="6" fill="#475569" fill-opacity="0.03" stroke="#475569" stroke-width="1.2" stroke-dasharray="7 5"/>
+<text x="227" y="550" font-size="12" fill="#475569" font-weight="400" text-anchor="start">wait_for_completion_timeout() 睡眠等待</text>
+<rect x="610" y="518" width="380" height="84" rx="6" fill="#7c3aed" fill-opacity="0.12" stroke="#7c3aed" stroke-width="2"/>
+<text x="622" y="550" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">被 EP 读：先 ring[0] 描述符，再 4 KB 数据</text>
+<text x="622" y="572" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">搬运期间 CPU 不可触碰 data_dma</text>
+<rect x="1005" y="518" width="370" height="84" rx="6" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="2"/>
+<text x="1017" y="550" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">DMA 引擎发 MRd TLP 读 ring[0]</text>
+<text x="1017" y="572" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">再向 data_dma 发 MRd TLP 搬运 4 KB</text>
+<text x="1017" y="594" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">数据落到卡内 DDR 缓冲</text>
+<rect x="25" y="625" width="1350" height="100" rx="6" fill="#475569" fill-opacity="0.04" stroke="#475569" stroke-width="1"/>
+<rect x="35" y="637" width="70" height="28" rx="5" fill="#0d9488" fill-opacity="0.2" stroke="#0d9488" stroke-width="1.5"/>
+<text x="70" y="656" font-size="13" fill="#0d9488" font-weight="700" text-anchor="middle">步骤 5</text>
+<text x="35" y="687" font-size="13" fill="currentColor" font-weight="700" text-anchor="start">MSI-X 中断 + W1C</text>
+<text x="35" y="707" font-size="12" fill="#475569" font-weight="400" text-anchor="start">读挂起位 → 写 1 清除</text>
+<line x1="70" y1="717" x2="70.0" y2="743.6" stroke="#475569" stroke-width="2"/>
+<polygon points="70.0,748.0 66.5,740.8 73.5,740.8" fill="#475569"/>
+<rect x="215" y="633" width="380" height="84" rx="6" fill="#2563eb" fill-opacity="0.12" stroke="#2563eb" stroke-width="2"/>
+<text x="227" y="665" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">ep_irq_handler()：readl(IRQ_STATUS) 读挂起位</text>
+<text x="227" y="687" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">写 1 清除（W1C）→ complete(&amp;dma_done)</text>
+<rect x="610" y="633" width="380" height="84" rx="6" fill="#475569" fill-opacity="0.03" stroke="#475569" stroke-width="1.2" stroke-dasharray="7 5"/>
+<text x="622" y="665" font-size="12" fill="#475569" font-weight="400" text-anchor="start">（数据已在卡内，主机缓冲可回收）</text>
+<rect x="1005" y="633" width="370" height="84" rx="6" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="2"/>
+<text x="1017" y="665" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">搬运完成：置位 STATUS 完成位与 IRQ_STATUS</text>
+<text x="1017" y="687" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">MSI-X 向量 0 → 发 4 B Posted Write TLP</text>
+<rect x="25" y="740" width="1350" height="100" rx="6" fill="#475569" fill-opacity="0.04" stroke="#475569" stroke-width="1"/>
+<rect x="35" y="752" width="70" height="28" rx="5" fill="#15803d" fill-opacity="0.2" stroke="#15803d" stroke-width="1.5"/>
+<text x="70" y="771" font-size="13" fill="#15803d" font-weight="700" text-anchor="middle">步骤 6</text>
+<text x="35" y="802" font-size="13" fill="currentColor" font-weight="700" text-anchor="start">等完成 + 解映射</text>
+<text x="35" y="822" font-size="12" fill="#475569" font-weight="400" text-anchor="start">回收内存所有权</text>
+<rect x="215" y="748" width="380" height="84" rx="6" fill="#2563eb" fill-opacity="0.12" stroke="#2563eb" stroke-width="2"/>
+<text x="227" y="780" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">wait_for_completion_timeout() 返回</text>
+<text x="227" y="802" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">dma_unmap_single() 回收所有权</text>
+<rect x="610" y="748" width="380" height="84" rx="6" fill="#475569" fill-opacity="0.03" stroke="#475569" stroke-width="1.2" stroke-dasharray="7 5"/>
+<text x="622" y="780" font-size="12" fill="#475569" font-weight="400" text-anchor="start">缓冲回到 CPU 手里：可再次填充或释放</text>
+<text x="622" y="802" font-size="12" fill="#475569" font-weight="400" text-anchor="start">反向（DMA_FROM_DEVICE）：unmap 内含 Cache Invalidate</text>
+<rect x="1005" y="748" width="370" height="84" rx="6" fill="#475569" fill-opacity="0.03" stroke="#475569" stroke-width="1.2" stroke-dasharray="7 5"/>
+<text x="1190.0" y="794.0" font-size="12" fill="#475569" font-weight="400" text-anchor="middle">（空闲：STATUS 的 DMA 忙位已清）</text>
+<rect x="25" y="862" width="1350" height="232" rx="6" fill="#b91c1c" fill-opacity="0.08" stroke="#b91c1c" stroke-width="2"/>
+<text x="45" y="894" font-size="17" fill="#b91c1c" font-weight="700" text-anchor="start">【红线】超时与卸载清理：硬件还在搬运时，严禁直接 dma_unmap_single()</text>
+<rect x="45" y="910" width="650" height="168" rx="6" fill="#b91c1c" fill-opacity="0.1" stroke="#b91c1c" stroke-width="1.5"/>
+<text x="61" y="936" font-size="14" fill="#b91c1c" font-weight="700" text-anchor="start">超时路径（wait_for_completion_timeout 返回 0）</text>
+<text x="61" y="962" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">① 写 CTRL_DMA_ABORT（bit2）：命令硬件中止搬运</text>
+<text x="61" y="984" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">② readl(REG_STATUS) 冲刷 Posted Write：确认中止写已到设备</text>
+<text x="61" y="1006" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">③ 轮询 STATUS.DMA_BUSY：确认硬件退出忙态</text>
+<text x="61" y="1028" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">④ synchronize_irq()：等在途的中断处理函数跑完</text>
+<text x="61" y="1050" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">⑤ 最后才 dma_unmap_single()（卡死在 BUSY 时宁可不解映射）</text>
+<rect x="715" y="910" width="640" height="168" rx="6" fill="#d97706" fill-opacity="0.1" stroke="#d97706" stroke-width="1.5"/>
+<text x="731" y="936" font-size="14" fill="#d97706" font-weight="700" text-anchor="start">probe() 失败与 remove()：谁托管、谁要自己释放</text>
+<text x="731" y="962" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">pcim_enable_device() 托管 BAR 映射与 pci_alloc_irq_vectors()</text>
+<text x="731" y="984" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">但 dma_alloc_coherent() 不受托管：必须手动 dma_free_coherent()</text>
+<text x="731" y="1006" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">中断用非托管 request_irq()：devm 释放晚于 remove()，会开 UAF 窗口</text>
+<text x="731" y="1028" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">顺序：停硬件 + readl() 冲刷 → free_irq() → 释向量 → dma_free_coherent()</text>
+<text x="731" y="1050" font-size="12.5" fill="currentColor" font-weight="400" text-anchor="start">漏掉 dma_free_coherent() = 每次 probe 失败泄漏 1 KB 一致性内存</text>
+<text x="700" y="1124" font-size="12.5" fill="#475569" font-weight="400" text-anchor="middle">读法：三列泳道分别是驱动 CPU 侧、主机 DRAM、FPGA EP 硬件；每行是一个步骤，彩色实框是这一步的动作主体，虚线框是同一步里另外两方的状态。</text>
+<text x="700" y="1148" font-size="12.5" fill="#475569" font-weight="400" text-anchor="middle">证据边界：步骤与寄存器位定义取自本节教学实例（通行结构，不绑定厂商）；超时与卸载清理顺序是 DMA API 的通用约束（Documentation/core-api/dma-api.rst）。</text>
+</svg>

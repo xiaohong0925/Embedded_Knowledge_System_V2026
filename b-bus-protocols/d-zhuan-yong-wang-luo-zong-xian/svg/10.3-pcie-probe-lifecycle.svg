@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 960" style="max-width:1120px;width:100%" font-family="system-ui, 'Microsoft YaHei', 'Segoe UI', sans-serif">
+<title>10.3-pcie-probe-lifecycle</title>
+<style>svg{color:#1f2328}@media(prefers-color-scheme:dark){svg{color:#e6edf3}}</style>
+<text x="560" y="40" font-size="26" fill="currentColor" font-weight="700" text-anchor="middle">probe() 的 7 步硬件依赖链与 remove() 的逆序清理</text>
+<text x="560" y="70" font-size="16" fill="currentColor" font-weight="400" text-anchor="middle">每一步只负责打开一个硬件状态：漏掉某一步时，前面的状态照常生效，故障表现为「局部正常、整体不动」</text>
+<rect x="45" y="86" width="1030" height="74" rx="6" fill="#0d9488" fill-opacity="0.1" stroke="#0d9488" stroke-width="2"/>
+<text x="60" y="110" font-size="16" fill="#0d9488" font-weight="700" text-anchor="start">主实例：Gen4 x4 NVMe 0000:62:00.0（Vendor:Device = 0x1234:0x5678）</text>
+<text x="60" y="133" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">BAR0 = 0xf4000000～0xf4003fff（16 KB）　｜　MSI-X 4 向量：Vector Table = BAR0+0x2000，PBA = BAR0+0x3000</text>
+<text x="60" y="152" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">DMA：Coherent 描述符 64 B（不可缓存）　｜　Streaming 数据缓冲 4 KB（可缓存，需手动同步）</text>
+<text x="45" y="186" font-size="19" fill="#2563eb" font-weight="700" text-anchor="start">① probe()：7 步硬件依赖链（自上而下）</text>
+<text x="695" y="186" font-size="19" fill="#7c3aed" font-weight="700" text-anchor="start">② remove()：逆序清理（自下而上）</text>
+<line x1="682" y1="192" x2="682" y2="800" stroke="#475569" stroke-width="1" stroke-dasharray="6 4"/>
+<rect x="45" y="200" width="48" height="68" rx="6" fill="#d97706" fill-opacity="0.2" stroke="#d97706" stroke-width="2"/>
+<text x="69" y="244" font-size="24" fill="#d97706" font-weight="700" text-anchor="middle">1</text>
+<rect x="93" y="200" width="577" height="68" rx="6" fill="#d97706" fill-opacity="0.08" stroke="#d97706" stroke-width="2"/>
+<text x="107" y="227" font-size="16" fill="currentColor" font-weight="700" text-anchor="start">步骤 1　pcim_enable_device(pdev)</text>
+<text x="107" y="251" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">写 0x04 Command 置 bit1 Mem=1 → BAR0 开始解码</text>
+<rect x="497" y="233" width="165" height="26" rx="6" fill="#d97706" fill-opacity="0.2" stroke="#d97706" stroke-width="2"/>
+<text x="579" y="251" font-size="12" fill="#d97706" font-weight="700" text-anchor="middle">Command.Mem=1</text>
+<line x1="69.0" y1="271.0" x2="69.0" y2="278.0" stroke="#d97706" stroke-width="2"/>
+<polygon points="69.0,285.0 65.2,278.0 72.8,278.0" fill="#d97706"/>
+<rect x="45" y="288" width="48" height="68" rx="6" fill="#0d9488" fill-opacity="0.2" stroke="#0d9488" stroke-width="2"/>
+<text x="69" y="332" font-size="24" fill="#0d9488" font-weight="700" text-anchor="middle">2</text>
+<rect x="93" y="288" width="577" height="68" rx="6" fill="#0d9488" fill-opacity="0.08" stroke="#0d9488" stroke-width="2"/>
+<text x="107" y="315" font-size="16" fill="currentColor" font-weight="700" text-anchor="start">步骤 2　pcim_iomap_regions(pdev, BIT(0), name)</text>
+<text x="107" y="339" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">占 resource[0] 并把 0xf4000000（16 KB）映射为虚拟地址</text>
+<rect x="497" y="321" width="165" height="26" rx="6" fill="#0d9488" fill-opacity="0.2" stroke="#0d9488" stroke-width="2"/>
+<text x="579" y="339" font-size="12" fill="#0d9488" font-weight="700" text-anchor="middle">BAR0 → ioremap</text>
+<line x1="69.0" y1="359.0" x2="69.0" y2="366.0" stroke="#0d9488" stroke-width="2"/>
+<polygon points="69.0,373.0 65.2,366.0 72.8,366.0" fill="#0d9488"/>
+<rect x="45" y="376" width="48" height="68" rx="6" fill="#d97706" fill-opacity="0.2" stroke="#d97706" stroke-width="2"/>
+<text x="69" y="420" font-size="24" fill="#d97706" font-weight="700" text-anchor="middle">3</text>
+<rect x="93" y="376" width="577" height="68" rx="6" fill="#d97706" fill-opacity="0.08" stroke="#d97706" stroke-width="2"/>
+<text x="107" y="403" font-size="16" fill="currentColor" font-weight="700" text-anchor="start">步骤 3　pci_set_master(pdev)</text>
+<text x="107" y="427" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">置 Command bit2 BusMaster=1 → 设备可发 Memory TLP</text>
+<rect x="497" y="409" width="165" height="26" rx="6" fill="#d97706" fill-opacity="0.2" stroke="#d97706" stroke-width="2"/>
+<text x="579" y="427" font-size="12" fill="#d97706" font-weight="700" text-anchor="middle">Command.BusMaster=1</text>
+<line x1="69.0" y1="447.0" x2="69.0" y2="454.0" stroke="#d97706" stroke-width="2"/>
+<polygon points="69.0,461.0 65.2,454.0 72.8,454.0" fill="#d97706"/>
+<rect x="45" y="464" width="48" height="68" rx="6" fill="#2563eb" fill-opacity="0.2" stroke="#2563eb" stroke-width="2"/>
+<text x="69" y="508" font-size="24" fill="#2563eb" font-weight="700" text-anchor="middle">4</text>
+<rect x="93" y="464" width="577" height="68" rx="6" fill="#2563eb" fill-opacity="0.08" stroke="#2563eb" stroke-width="2"/>
+<text x="107" y="491" font-size="16" fill="currentColor" font-weight="700" text-anchor="start">步骤 4　dma_set_mask_and_coherent(dev, DMA_BIT_MASK(64))</text>
+<text x="107" y="515" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">登记 dma_mask：设备 DMA 寻址上限；失败回退 32 位</text>
+<rect x="497" y="497" width="165" height="26" rx="6" fill="#2563eb" fill-opacity="0.2" stroke="#2563eb" stroke-width="2"/>
+<text x="579" y="515" font-size="12" fill="#2563eb" font-weight="700" text-anchor="middle">dma_mask = 64 bit</text>
+<line x1="69.0" y1="535.0" x2="69.0" y2="542.0" stroke="#2563eb" stroke-width="2"/>
+<polygon points="69.0,549.0 65.2,542.0 72.8,542.0" fill="#2563eb"/>
+<rect x="45" y="552" width="48" height="68" rx="6" fill="#7c3aed" fill-opacity="0.2" stroke="#7c3aed" stroke-width="2"/>
+<text x="69" y="596" font-size="24" fill="#7c3aed" font-weight="700" text-anchor="middle">5</text>
+<rect x="93" y="552" width="577" height="68" rx="6" fill="#7c3aed" fill-opacity="0.08" stroke="#7c3aed" stroke-width="2"/>
+<text x="107" y="579" font-size="16" fill="currentColor" font-weight="700" text-anchor="start">步骤 5　pci_alloc_irq_vectors(pdev, 1, 4, MSIX|MSI|LEGACY)</text>
+<text x="107" y="603" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">写 BAR0+0x2000 的 MSI-X 表 4 条；PBA 在 BAR0+0x3000</text>
+<rect x="497" y="585" width="165" height="26" rx="6" fill="#7c3aed" fill-opacity="0.2" stroke="#7c3aed" stroke-width="2"/>
+<text x="579" y="603" font-size="12" fill="#7c3aed" font-weight="700" text-anchor="middle">MSI-X 4 向量</text>
+<line x1="69.0" y1="623.0" x2="69.0" y2="630.0" stroke="#7c3aed" stroke-width="2"/>
+<polygon points="69.0,637.0 65.2,630.0 72.8,630.0" fill="#7c3aed"/>
+<rect x="45" y="640" width="48" height="68" rx="6" fill="#7c3aed" fill-opacity="0.2" stroke="#7c3aed" stroke-width="2"/>
+<text x="69" y="684" font-size="24" fill="#7c3aed" font-weight="700" text-anchor="middle">6</text>
+<rect x="93" y="640" width="577" height="68" rx="6" fill="#7c3aed" fill-opacity="0.08" stroke="#7c3aed" stroke-width="2"/>
+<text x="107" y="667" font-size="16" fill="currentColor" font-weight="700" text-anchor="start">步骤 6　dma_alloc_coherent(dev, 64, &amp;dma, GFP_KERNEL)</text>
+<text x="107" y="691" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">取不可缓存描述符区：CPU 与设备直访内存，无需同步</text>
+<rect x="497" y="673" width="165" height="26" rx="6" fill="#7c3aed" fill-opacity="0.2" stroke="#7c3aed" stroke-width="2"/>
+<text x="579" y="691" font-size="12" fill="#7c3aed" font-weight="700" text-anchor="middle">Coherent 64 B</text>
+<line x1="69.0" y1="711.0" x2="69.0" y2="718.0" stroke="#7c3aed" stroke-width="2"/>
+<polygon points="69.0,725.0 65.2,718.0 72.8,718.0" fill="#7c3aed"/>
+<rect x="45" y="728" width="48" height="68" rx="6" fill="#15803d" fill-opacity="0.2" stroke="#15803d" stroke-width="2"/>
+<text x="69" y="772" font-size="24" fill="#15803d" font-weight="700" text-anchor="middle">7</text>
+<rect x="93" y="728" width="577" height="68" rx="6" fill="#15803d" fill-opacity="0.08" stroke="#15803d" stroke-width="2"/>
+<text x="107" y="755" font-size="16" fill="currentColor" font-weight="700" text-anchor="start">步骤 7　writel(门铃, bar0 + DOORBELL)</text>
+<text x="107" y="779" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">把描述符总线地址写进寄存器并敲门铃 → 设备开始收发</text>
+<rect x="497" y="761" width="165" height="26" rx="6" fill="#15803d" fill-opacity="0.2" stroke="#15803d" stroke-width="2"/>
+<text x="579" y="779" font-size="12" fill="#15803d" font-weight="700" text-anchor="middle">进入工作态</text>
+<rect x="695" y="200" width="40" height="96" rx="6" fill="#15803d" fill-opacity="0.2" stroke="#15803d" stroke-width="2"/>
+<text x="715" y="256" font-size="16" fill="#15803d" font-weight="700" text-anchor="middle">OK</text>
+<rect x="735" y="200" width="340" height="96" rx="6" fill="#15803d" fill-opacity="0.08" stroke="#15803d" stroke-width="2"/>
+<text x="749" y="227" font-size="15.5" fill="currentColor" font-weight="700" text-anchor="start">卸载完成：回到未使能态</text>
+<text x="749" y="251" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">设备可被再次 probe（重新走 7 步）</text>
+<text x="749" y="272" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">顺序铁律：与 probe 严格相反</text>
+<line x1="715.0" y1="321.0" x2="715.0" y2="307.0" stroke="#15803d" stroke-width="2"/>
+<polygon points="715.0,300.0 718.9,307.0 711.1,307.0" fill="#15803d"/>
+<rect x="695" y="325" width="40" height="96" rx="6" fill="#0d9488" fill-opacity="0.2" stroke="#0d9488" stroke-width="2"/>
+<text x="715" y="381" font-size="16" fill="#0d9488" font-weight="700" text-anchor="middle">R4</text>
+<rect x="735" y="325" width="340" height="96" rx="6" fill="#0d9488" fill-opacity="0.08" stroke="#0d9488" stroke-width="2"/>
+<text x="749" y="352" font-size="15.5" fill="currentColor" font-weight="700" text-anchor="start">托管回收 BAR 与失能</text>
+<text x="749" y="376" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">pcim_iomap_regions 自动 unmap 并释放</text>
+<text x="749" y="397" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">pcim_enable_device 自动清 Command 位</text>
+<line x1="715.0" y1="446.0" x2="715.0" y2="432.0" stroke="#0d9488" stroke-width="2"/>
+<polygon points="715.0,425.0 718.9,432.0 711.1,432.0" fill="#0d9488"/>
+<rect x="695" y="450" width="40" height="96" rx="6" fill="#7c3aed" fill-opacity="0.2" stroke="#7c3aed" stroke-width="2"/>
+<text x="715" y="506" font-size="16" fill="#7c3aed" font-weight="700" text-anchor="middle">R3</text>
+<rect x="735" y="450" width="340" height="96" rx="6" fill="#7c3aed" fill-opacity="0.08" stroke="#7c3aed" stroke-width="2"/>
+<text x="749" y="477" font-size="15.5" fill="currentColor" font-weight="700" text-anchor="start">释放 Coherent 描述符</text>
+<text x="749" y="501" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">dma_free_coherent(64 B, dma, cpu_addr)</text>
+<text x="749" y="522" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">必须在硬件停机之后，否则设备写悬空地址</text>
+<line x1="715.0" y1="571.0" x2="715.0" y2="557.0" stroke="#7c3aed" stroke-width="2"/>
+<polygon points="715.0,550.0 718.9,557.0 711.1,557.0" fill="#7c3aed"/>
+<rect x="695" y="575" width="40" height="96" rx="6" fill="#2563eb" fill-opacity="0.2" stroke="#2563eb" stroke-width="2"/>
+<text x="715" y="631" font-size="16" fill="#2563eb" font-weight="700" text-anchor="middle">R2</text>
+<rect x="735" y="575" width="340" height="96" rx="6" fill="#2563eb" fill-opacity="0.08" stroke="#2563eb" stroke-width="2"/>
+<text x="749" y="602" font-size="15.5" fill="currentColor" font-weight="700" text-anchor="start">释放 IRQ 向量</text>
+<text x="749" y="626" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">free_irq() 同步等待在途 ISR 退出</text>
+<text x="749" y="647" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">pci_free_irq_vectors() 归还 4 个向量</text>
+<line x1="715.0" y1="696.0" x2="715.0" y2="682.0" stroke="#2563eb" stroke-width="2"/>
+<polygon points="715.0,675.0 718.9,682.0 711.1,682.0" fill="#2563eb"/>
+<rect x="695" y="700" width="40" height="96" rx="6" fill="#d97706" fill-opacity="0.2" stroke="#d97706" stroke-width="2"/>
+<text x="715" y="756" font-size="16" fill="#d97706" font-weight="700" text-anchor="middle">R1</text>
+<rect x="735" y="700" width="340" height="96" rx="6" fill="#d97706" fill-opacity="0.08" stroke="#d97706" stroke-width="2"/>
+<text x="749" y="727" font-size="15.5" fill="currentColor" font-weight="700" text-anchor="start">停硬件 + 禁中断（quiesce）</text>
+<text x="749" y="751" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">写设备寄存器停 DMA，置 MSI-X Mask</text>
+<text x="749" y="772" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">此后设备不再发 TLP、不再触发中断</text>
+<rect x="45" y="812" width="510" height="104" rx="6" fill="#b91c1c" fill-opacity="0.1" stroke="#b91c1c" stroke-width="2"/>
+<text x="60" y="838" font-size="15.5" fill="#b91c1c" font-weight="700" text-anchor="start">【症状】漏第 3 步 pci_set_master()</text>
+<text x="60" y="861" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">Command.BusMaster 保持 0：MMIO 读写照常正常</text>
+<text x="60" y="882" font-size="13.5" fill="currentColor" font-weight="400" text-anchor="start">设备发的 Memory 读写 TLP 被上游拒绝 → DMA 静默失败</text>
+<text x="60" y="903" font-size="13.5" fill="#b91c1c" font-weight="700" text-anchor="start">判据：lspci -v 的 Control 行没有 BusMaster+</text>
+<rect x="565" y="812" width="510" height="104" rx="6" fill="#b91c1c" fill-opacity="0.1" stroke="#b91c1c" stroke-width="2"/>
+<text x="580" y="838" font-size="15.5" fill="#b91c1c" font-weight="700" text-anchor="start">【红线】devm 托管与手动释放混用</text>
+<text x="580" y="861" font-size="13.0" fill="currentColor" font-weight="400" text-anchor="start">devm_request_irq 延后到 remove 返回后才释放，而 remove 已先释放数据</text>
+<text x="580" y="882" font-size="13.0" fill="currentColor" font-weight="400" text-anchor="start">期间中断触发 → ISR 访问已释放内存（需显式 free_irq 防 UAF）</text>
+<text x="580" y="903" font-size="13.5" fill="#b91c1c" font-weight="700" text-anchor="start">后果：中断 UAF（Use-After-Free），随机崩溃</text>
+<text x="560" y="942" font-size="14.5" fill="currentColor" font-weight="700" text-anchor="middle">铁律：pcim_/devm_ 只回收软件资源，不会替你复位硬件状态——所以 remove 必须按相反顺序先把硬件停干净。</text>
+</svg>
