@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="640" viewBox="0 0 1160 640" font-family="Microsoft YaHei, PingFang SC, sans-serif">
+  <style>
+    text { fill: #1e293b; }
+    .title { font-size: 21px; font-weight: 700; }
+    .card-h { font-size: 18px; font-weight: 700; }
+    .box-h { font-size: 15px; font-weight: 700; }
+    .body { font-size: 13.5px; }
+    .small { font-size: 12.5px; }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #e5e7eb; }
+      .sub { fill: #cbd5e1; }
+    }
+  </style>
+  <rect x="0" y="0" width="1160" height="640" fill="#ffffff" fill-opacity="0" />
+  <text x="580" y="34" text-anchor="middle" class="title">环境 A 与环境 B 网络拓扑与差异对照（脱敏示意）</text>
+
+  <!-- Left card: Env A -->
+  <rect x="24" y="54" width="548" height="492" rx="10" fill="#2563eb" fill-opacity="0.06" stroke="#2563eb" stroke-width="2" />
+  <text x="298" y="86" text-anchor="middle" class="card-h" fill="#2563eb">环境 A（先部署完成）</text>
+
+  <rect x="46" y="104" width="504" height="86" rx="8" fill="#d97706" fill-opacity="0.12" stroke="#d97706" stroke-width="1.6" />
+  <text x="62" y="128" class="box-h">外部受限有线网络（物理网）</text>
+  <text x="62" y="150" class="body">宿主机以太网为静态 IP（示例段 192.0.2.0/24），无 DHCP</text>
+  <text x="62" y="172" class="small">桥接 VMnet0 下客户机 MAC 帧被交换机策略丢弃（ARP 无回应）</text>
+
+  <rect x="46" y="204" width="504" height="98" rx="8" fill="#475569" fill-opacity="0.12" stroke="#475569" stroke-width="1.6" />
+  <text x="62" y="228" class="box-h">宿主机：VMware Workstation Pro 17.6.1 build-24319023</text>
+  <text x="62" y="250" class="body">20 逻辑核 / 31.7 GB 内存 / NVMe SSD / Hyper-V 下 Monitor Mode: ULM</text>
+  <text x="62" y="272" class="body">VMnet8（NAT）网段：192.168.31.0/24，NAT 网关：192.168.31.2</text>
+  <text x="62" y="292" class="small">3D 加速关闭（mks.enable3d = FALSE），目录 E:\VM\alientek\</text>
+
+  <rect x="46" y="346" width="504" height="118" rx="8" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="1.8" />
+  <text x="62" y="372" class="box-h">客户机 alientek：Ubuntu 16.04.7 LTS（同一 F 盘 ISO）</text>
+  <text x="62" y="396" class="body">网卡名：ens33（e1000，PCI 槽位 33） | 网络模式：NAT</text>
+  <text x="62" y="420" class="body">客户机 IP：192.168.31.132（DHCP 租约） | 4 vCPU / 8 GB / 120 GB</text>
+  <text x="62" y="444" class="small">Linaro 4.9.4 + 出厂 GCC 5.3.0 / NFS、TFTP 均 active</text>
+
+  <rect x="86" y="484" width="424" height="44" rx="6" fill="#15803d" fill-opacity="0.12" stroke="#15803d" stroke-width="1.5" />
+  <text x="298" y="511" text-anchor="middle" class="body">宿主机 SSH 直连：alientek@192.168.31.132（密码 0）</text>
+
+  <!-- Right card: Env B -->
+  <rect x="588" y="54" width="548" height="492" rx="10" fill="#15803d" fill-opacity="0.06" stroke="#15803d" stroke-width="2" />
+  <text x="862" y="86" text-anchor="middle" class="card-h">环境 B（后部署完成）</text>
+
+  <rect x="610" y="104" width="504" height="86" rx="8" fill="#d97706" fill-opacity="0.12" stroke="#d97706" stroke-width="1.6" />
+  <text x="626" y="128" class="box-h">外部无线网与常驻第三方网络驱动</text>
+  <text x="626" y="150" class="body">宿主机通过无线网卡接入 DHCP 网络（外部 IP 已隐去）</text>
+  <text x="626" y="172" class="small">常驻雷电 Ld9BoxSup、MuMu MuMuNxSup 驱动与第三方 TAP 网卡</text>
+
+  <rect x="610" y="204" width="504" height="98" rx="8" fill="#475569" fill-opacity="0.12" stroke="#475569" stroke-width="1.6" />
+  <text x="626" y="228" class="box-h">宿主机：VMware Workstation Pro 17.6.4 build-24832109</text>
+  <text x="626" y="250" class="body">i9-13900H（20 逻辑核）/ 16 GB 内存 / Win11 build 26300 / ULM</text>
+  <text x="626" y="272" class="body">VMnet8（NAT）网段：192.168.139.0/24，网关 192.168.139.2</text>
+  <text x="626" y="292" class="small">InstallBridge=0 跳过桥接，VMnet0 未安装，VMnet1：192.168.190.1</text>
+
+  <rect x="610" y="346" width="504" height="118" rx="8" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="1.8" />
+  <text x="626" y="372" class="box-h">客户机 alientek：Ubuntu 16.04.7 LTS（同一 F 盘 ISO）</text>
+  <text x="626" y="396" class="body">网卡名：enp0s18（e1000，PCI 槽位 18） | 网络模式：NAT</text>
+  <text x="626" y="420" class="body">客户机 IP：192.168.139.128（DHCP） | 4 vCPU / 8 GB / 120 GB</text>
+  <text x="626" y="444" class="small">Linaro 4.9.4 + 出厂 GCC 5.3.0 / NFS、TFTP 均 active</text>
+
+  <rect x="650" y="484" width="424" height="44" rx="6" fill="#15803d" fill-opacity="0.12" stroke="#15803d" stroke-width="1.5" />
+  <text x="862" y="511" text-anchor="middle" class="body">宿主机 SSH 直连：alientek@192.168.139.128（密码 0）</text>
+
+  <!-- Arrows -->
+  <g stroke="#7c3aed" stroke-width="2" fill="none">
+    <line x1="298" y1="190" x2="298" y2="199" />
+    <line x1="298" y1="302" x2="298" y2="339" />
+    <line x1="862" y1="190" x2="862" y2="199" />
+    <line x1="862" y1="302" x2="862" y2="339" />
+  </g>
+  <polygon points="292,198 304,198 298,206" fill="#7c3aed" />
+  <polygon points="292,338 304,338 298,346" fill="#7c3aed" />
+  <polygon points="856,198 868,198 862,206" fill="#7c3aed" />
+  <polygon points="856,338 868,338 862,346" fill="#7c3aed" />
+
+  <!-- Bottom common boundary -->
+  <rect x="24" y="562" width="1112" height="58" rx="8" fill="#b91c1c" fill-opacity="0.12" stroke="#b91c1c" stroke-width="1.6" />
+  <text x="580" y="587" text-anchor="middle" class="box-h">共同边界：两台电脑当前都只有 NAT 网段，客户机 NAT 地址不属于开发板直连网段</text>
+  <text x="580" y="608" text-anchor="middle" class="body">E.1.4 连接 i.MX6ULL 跑 NFS/TFTP 时，需另配面向板卡的链路（双网卡 Host-only 静态段 / USB 有线网卡直通 / 恢复桥接）</text>
+</svg>

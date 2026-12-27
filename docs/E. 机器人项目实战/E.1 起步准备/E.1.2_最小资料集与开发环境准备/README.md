@@ -6,10 +6,11 @@
 
 正点原子官方资料总计超过 3700 页 PDF 与数百讲视频。本节按“最小资料集”原则做减法，只下载当前阶段真正用得上的文件，并完成 Windows 端串口工具与 Ubuntu（虚拟机或 WSL2）交叉编译环境的准备。
 
-本节已在公司电脑（Windows + VMware Workstation Pro 17.6.1）完整实测跑通，拓展为一个图文目录：
+本节已在两台真实机器上完整实测跑通：**环境 A（VMware Workstation Pro 17.6.1）** 与 **环境 B（VMware Workstation Pro 17.6.4）**。正文拓展为三个图文子页：
 
 - **实操安装与验证**：[E.1.2.1 虚拟机安装与交叉编译实测](E.1.2.1_虚拟机安装与交叉编译实测.md)。从 F 盘分卷解压、新建虚拟机、Systemback 分区安装到交叉编译出 ARM 可执行文件，每一步配本机自截图与真实命令输出。
-- **踩坑实录与排障方法**：[E.1.2.2 部署踩坑实录与排障方法](E.1.2.2_部署踩坑实录与排障方法.md)。记录 GRUB 菜单误触编辑、Hyper-V 下黑屏慢启动误判、公司网络桥接受限、远程自动化控制被拦截等 10 类真实问题的排查过程与解法。
+- **踩坑实录与排障方法**：[E.1.2.2 部署踩坑实录与排障方法](E.1.2.2_部署踩坑实录与排障方法.md)。记录环境 A 上 GRUB 菜单误触编辑、Hyper-V 下黑屏慢启动误判、受限有线网络桥接受阻、远程自动化控制被拦截等 10 类真实问题的排查过程与解法。<BR>
+- **双机完整记录与对照**：[E.1.2.3 环境 A 与环境 B 双机部署完整记录](E.1.2.3_环境A与环境B双机部署完整记录.md)。并排给出环境 A 与环境 B 的快照对照，完整记录环境 B 从网盘下载、VMware 17.6.4 安装、87 分钟 Systemback 安装到模拟器驱动冲突导致 VMnet 丢失与恢复的全程实拍与验收。
 
 ---
 
@@ -59,7 +60,7 @@
   安装核心四要素：选中第 2 项 `Boot system installer` 启动安装器（**按 ↓ + Enter，不要按 Tab**）；登录用户名设全小写 **`alientek`**；分区设 `/`（`ext4`）且**勾选 `Transfer user configuration and data files`**；GRUB 装到 `/dev/sda` 并点绿色箭头应用。装完断开 ISO 光驱再从硬盘启动。
 - **路线 B（已有 Linux/WSL2 习惯）**：在现有 64 位 Ubuntu 中安装 `fsl-imx-...-toolchain-4.1.15-2.1.0_20241230.sh`（跑出厂系统应用推荐）或解压 `gcc-linaro-4.9.4-2017.01-x86_64_arm-linux-gnueabihf.tar.xz` 并将 `bin/` 加入 `~/.bashrc` 的 `PATH`。
 
-> ⚠️ 公司受管网络下 VMware“桥接模式”常因无 DHCP 或交换机 MAC 绑定导致拿不到 IP。<BR>
+> ⚠️ 受限有线网络下 VMware“桥接模式”常因无 DHCP 或交换机 MAC 绑定导致拿不到 IP。<BR>
 > 若桥接失败，先用 **NAT 模式**完成系统安装与本地交叉编译；后续与开发板直连跑 NFS/TFTP 时再按 [E.1.4](../E.1.4_网口连通与NFS_TFTP调试环境.md) 配置专用网段静态 IP。宿主机开启 Hyper-V/HVCI 内核隔离时，VMware 会运行在兼容模式（ULM），图形登录界面首次初始化较慢，不要误判为死机。
 
 ### 3. 验证交叉编译器就绪
@@ -82,14 +83,20 @@ gcc version 4.9.4 (Linaro GCC 4.9-2017.01)
 
 ---
 
-## <span class="blue"> 本机环境快照与总结 [B]
+## <span class="blue"> 环境快照：环境 A 与环境 B [B]
 
-本次部署完成后的环境快照（详细验证记录与完整踩坑过程见两篇子页）：
+两台机器均已逐项实测确认（含交叉编译出 ARM ELF 可执行文件与 NFS/TFTP 服务检查）。完整的分步截图、网络恢复过程与差异分析见 [E.1.2.3](E.1.2.3_环境A与环境B双机部署完整记录.md)。
 
-- **虚拟机软件**：VMware Workstation Pro 17.6.1，虚拟机名 `alientek`，目录 `E:\VM\alientek\`
-- **系统与硬件分配**：Ubuntu 16.04.7 LTS 64 位，4 vCPU / 8 GB 内存 / 120 GB 精简 SATA 硬盘（盘内 `/dev/sda1`）
-- **登录凭据**：用户名 `alientek`（全小写）、密码 `0`、主机名 `ubuntu16`；root 密码未设，`sudo` 密码为 `0`
-- **网络与 SSH**：NAT 模式（网卡名 `ens33`），IP `192.168.31.132`，已执行 `systemctl enable ssh` 开机自启
-- **交叉编译器**：`arm-linux-gnueabihf-gcc` 为 Linaro GCC 4.9.4；出厂工具链 `arm-poky-linux-gnueabi-gcc` 为 GCC 5.3.0（需 `source` 环境脚本）
-- **预装服务**：TFTP（`~/linux/tftp`）与 NFS（`~/linux/nfs`）服务均为 `active`；Qt Creator 位于 `/opt/Qt5.12.9/Tools/QtCreator/bin/qtcreator.sh`
-- **工作目录约定**：`/home/alientek/robot_work`（已创建）
+| 快照项 | 环境 A | 环境 B |
+|---|---|---|
+| VMware 版本与模式 | Workstation Pro 17.6.1 build-24319023，`Monitor Mode: ULM` | Workstation Pro 17.6.4 build-24832109，`Monitor Mode: ULM` |
+| 宿主机硬件 | 20 逻辑核 / 31.7 GB 内存，NVMe SSD | i9-13900H（20 逻辑核）/ 16 GB 内存，Win11 build 26300 |
+| 虚拟机配置与目录 | 4 vCPU / 8 GB / 120 GB 精简 SATA 盘（`/dev/sda1`），BIOS，3D 关；`E:\VM\alientek\` | 同左（`virtualHW.version="20"`，桥接 VMnet0 未安装） |
+| 系统与登录凭据 | Ubuntu 16.04.7 LTS，`ubuntu16`；`alientek` / 密码 `0`（sudo 同密码），root 未设 | 同左（同一 F 盘 ISO 安装） |
+| 网络与 SSH | NAT，网卡名 **`ens33`**，IP `192.168.31.132`（VMnet8 网段 `192.168.31.0/24`），`ssh` 开机自启 | NAT，网卡名 **`enp0s18`**，IP `192.168.139.128`（VMnet8 网段 `192.168.139.0/24`），`ssh` 开机自启 |
+| 交叉编译器 | Linaro `arm-linux-gnueabihf-gcc` 4.9.4（BuildID `890fa405...`）；出厂 `arm-poky-linux-gnueabi-gcc` 5.3.0（需 `source` 环境脚本） | 同左（BuildID 同为 `890fa405...`；非登录 shell 需 `bash -lc` 或绝对路径调 Linaro） |
+| 预装服务与工具 | TFTP（`~/linux/tftp`）与 NFS（`~/linux/nfs`）均 `active`；Qt Creator 位于 `/opt/Qt5.12.9/Tools/QtCreator/bin/qtcreator.sh` | 同左（均已实测 `active`） |
+| 工作目录约定 | `/home/alientek/robot_work`（已创建） | `/home/alientek/robot_work`（已创建，含已验证的 `hello_arm.c` 与 `hello_arm`） |
+
+> ⚠️ 两套环境的网络边界一致：NAT 下方便宿主机 SSH 与虚拟机上网，但开发板不在 NAT 网段里。<BR>
+> 做 [E.1.4](../E.1.4_网口连通与NFS_TFTP调试环境.md) 开发板 TFTP/NFS 挂载时需另配面向板卡的链路；环境 B 因模拟器驱动冲突未启用桥接，优先评估 USB 有线网卡直通方案（见 E.1.2.3）。
